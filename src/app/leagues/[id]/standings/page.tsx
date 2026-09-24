@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
+import type { PlayoffBracket } from "@/lib/schedule/playoffs";
+import PlayoffBracketView, {
+  type PlayoffFormatSettings,
+} from "@/components/league/PlayoffBracketView";
 
 interface StandingsRow {
   teamId: string;
@@ -27,6 +31,7 @@ interface DivisionStandings {
 
 interface ScheduleData {
   season: number;
+  playoffTeams?: number;
   standings: StandingsRow[];
   divisions: Array<{ id: string; name: string }>;
   divisionStandings: DivisionStandings[];
@@ -40,6 +45,8 @@ export default function StandingsPage() {
   const params = useParams<{ id: string }>();
   const { status } = useSession();
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
+  const [playoffBracket, setPlayoffBracket] = useState<PlayoffBracket | null>(null);
+  const [playoffSettings, setPlayoffSettings] = useState<PlayoffFormatSettings | null>(null);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -65,6 +72,15 @@ export default function StandingsPage() {
 
       setSchedule(schedulePayload);
       setUserId((leaguePayload as LeagueData).userId);
+
+      fetch(`/api/leagues/${params.id}/playoffs`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const data = await response.json();
+          setPlayoffBracket(data.bracket ?? null);
+          setPlayoffSettings(data.settings ?? null);
+        })
+        .catch(() => {});
       setError("");
       setLoadErrorCode("");
     } catch (err) {
@@ -164,6 +180,16 @@ export default function StandingsPage() {
             teams={schedule.standings}
             userId={userId}
           />
+        )}
+        {playoffBracket && (
+          <section className="mt-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+            <h2 className="mb-4 text-xl font-semibold">Playoffs</h2>
+            <PlayoffBracketView
+              leagueId={params.id}
+              bracket={playoffBracket}
+              settings={playoffSettings}
+            />
+          </section>
         )}
       </main>
     </div>

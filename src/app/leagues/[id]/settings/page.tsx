@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { playoffByes } from "@/lib/schedule/playoffFormat";
 
 interface ValidationError {
   field: string;
@@ -31,8 +32,11 @@ const groups = [
       "regularSeasonWeeks",
       "playoffTeams",
       "playoffStartWeek",
-      "tradeDeadlineWeek",
+      "championshipWeeks",
+      "playoffReseed",
+      "playoffConsolation",
       "divisionWinnersTopSeeds",
+      "tradeDeadlineWeek",
     ],
   },
   {
@@ -129,23 +133,12 @@ const integerFields = new Set([
   "regularSeasonWeeks",
   "playoffTeams",
   "playoffStartWeek",
+  "championshipWeeks",
   "tradeDeadlineWeek",
   "waiverProcessDay",
 ]);
 
-const stringFields = new Set(["waiverType", "divisionWinnersTopSeeds"]);
-
-function toFormValue(field: string, value: unknown): string {
-  if (field === "waiverType") return String(value);
-  if (field === "divisionWinnersTopSeeds") return value ? "true" : "false";
-  return String(parseFloat(String(value)));
-}
-
-function toBodyValue(field: string, value: string): string | number | boolean {
-  if (field === "waiverType") return value;
-  if (field === "divisionWinnersTopSeeds") return value === "true";
-  return Number(value);
-}
+const booleanFields = new Set(["playoffReseed", "playoffConsolation", "divisionWinnersTopSeeds"]);
 
 const labels: Record<string, string> = {};
 for (const group of groups) {
@@ -155,7 +148,22 @@ for (const group of groups) {
       .replace(/^./, (value) => value.toUpperCase());
   }
 }
-labels.divisionWinnersTopSeeds = "Division Winners Get Top Seeds";
+Object.assign(labels, {
+  playoffTeams: "Playoff teams (2\u20138)",
+  playoffReseed: "Reseed after each round",
+  playoffConsolation: "Consolation bracket",
+  championshipWeeks: "Championship weeks (1\u20132)",
+  divisionWinnersTopSeeds: "Division Winners Get Top Seeds",
+});
+
+const isSpecialField = (field: string) =>
+  field === "waiverType" || booleanFields.has(field);
+
+function fieldToString(field: string, value: unknown): string {
+  if (field === "waiverType") return String(value);
+  if (booleanFields.has(field)) return value ? "true" : "false";
+  return String(parseFloat(String(value)));
+}
 
 export default function LeagueSettingsPage() {
   const params = useParams<{ id: string }>();
@@ -179,7 +187,7 @@ export default function LeagueSettingsPage() {
         const values: Record<string, string> = {};
         for (const group of groups) {
           for (const field of group.fields) {
-            values[field] = toFormValue(field, data.settings[field]);
+            values[field] = fieldToString(field, data.settings[field]);
           }
         }
         setSettings(values);
@@ -202,7 +210,7 @@ export default function LeagueSettingsPage() {
 
     const emptyFields = groups
       .flatMap((group) => group.fields)
-      .filter((field) => !stringFields.has(field) && !settings[field]?.trim());
+      .filter((field) => !isSpecialField(field) && !settings[field]?.trim());
 
     if (emptyFields.length > 0) {
       const emptyErrors: Record<string, string> = {};
@@ -218,7 +226,12 @@ export default function LeagueSettingsPage() {
     const body: Record<string, string | number | boolean> = {};
     for (const group of groups) {
       for (const field of group.fields) {
-        body[field] = toBodyValue(field, settings[field]);
+        body[field] =
+          field === "waiverType"
+            ? settings[field]
+            : booleanFields.has(field)
+              ? settings[field] === "true"
+              : Number(settings[field]);
       }
     }
 
@@ -247,7 +260,7 @@ export default function LeagueSettingsPage() {
       const values: Record<string, string> = {};
       for (const group of groups) {
         for (const field of group.fields) {
-          values[field] = toFormValue(field, data.settings[field]);
+          values[field] = fieldToString(field, data.settings[field]);
         }
       }
       setSettings(values);
@@ -333,9 +346,9 @@ export default function LeagueSettingsPage() {
                         <option value="FAAB">FAAB</option>
                         <option value="RESET_WEEKLY">Reset Weekly</option>
                       </select>
-                    ) : field === "divisionWinnersTopSeeds" ? (
+                    ) : booleanFields.has(field) ? (
                       <select
-                        value={settings[field] || "true"}
+                        value={settings[field] || "false"}
                         disabled={role !== "COMMISSIONER"}
                         onChange={(event) =>
                           updateField(field, event.target.value)
@@ -356,6 +369,18 @@ export default function LeagueSettingsPage() {
                         }
                         className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
                       />
+                    )}
+                    {field === "playoffTeams" && (
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {(() => {
+                          const count = Number(settings[field]);
+                          if (!Number.isInteger(count) || count < 2) return null;
+                          const byes = playoffByes(count);
+                          return byes > 0
+                            ? `Top ${byes} seed(s) get a first-round bye`
+                            : "No first-round byes";
+                        })()}
+                      </span>
                     )}
                     {fieldErrors[field] && (
                       <span className="text-sm text-red-600">
