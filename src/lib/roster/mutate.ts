@@ -13,6 +13,7 @@ export type RosterMutationCode =
   | "PLAYER_ALREADY_ROSTERED"
   | "PLAYER_ROSTERED_ELSEWHERE"
   | "PLAYER_NOT_ON_ROSTER"
+  | "PLAYER_ON_WAIVERS"
   | "UNKNOWN_PLAYER"
   | "LEAGUE_SETTINGS_MISSING";
 
@@ -22,6 +23,7 @@ const ROSTER_MUTATION_STATUS: Record<RosterMutationCode, number> = {
   PLAYER_ALREADY_ROSTERED: 409,
   PLAYER_ROSTERED_ELSEWHERE: 409,
   PLAYER_NOT_ON_ROSTER: 404,
+  PLAYER_ON_WAIVERS: 409,
   UNKNOWN_PLAYER: 404,
   LEAGUE_SETTINGS_MISSING: 404,
 };
@@ -50,7 +52,7 @@ export interface AddPlayerToRosterArgs {
   slotType?: SlotType;
 }
 
-export async function addPlayerToRoster({
+async function prepareRosterAdd({
   tx,
   teamId,
   leagueId,
@@ -58,7 +60,7 @@ export async function addPlayerToRoster({
   acquiredVia,
   position,
   slotType = SlotType.BENCH,
-}: AddPlayerToRosterArgs): Promise<RosterSlot> {
+}: AddPlayerToRosterArgs, drop?: RosterSlot): Promise<Prisma.RosterSlotUncheckedCreateInput> {
   const resolvedPosition = position ?? await resolvePlayerPosition(externalPlayerId);
   const settings = await tx.leagueSettings.findUnique({ where: { leagueId } });
   if (!settings) {
@@ -79,7 +81,7 @@ export async function addPlayerToRoster({
   }
 
   const rosterCount = await tx.rosterSlot.count({ where: { teamId } });
-  if (rosterCount >= settings.rosterSize) {
+  if (rosterCount - Number(!!drop) >= settings.rosterSize) {
     throw new RosterMutationError("Roster is full", "ROSTER_FULL");
   }
 
@@ -87,21 +89,17 @@ export async function addPlayerToRoster({
     const benchCount = await tx.rosterSlot.count({
       where: { teamId, slotType: SlotType.BENCH },
     });
-    if (benchCount >= settings.benchSize) {
+    if (benchCount - Number(drop?.slotType === SlotType.BENCH) >= settings.benchSize) {
       throw new RosterMutationError("Bench is full", "BENCH_FULL");
     }
   }
 
+  return { teamId, externalPlayerId, position: resolvedPosition, slotType, acquiredVia };
+}
+
+async function createRosterSlot(tx: Prisma.TransactionClient, data: Prisma.RosterSlotUncheckedCreateInput) {
   try {
-    return await tx.rosterSlot.create({
-      data: {
-        teamId,
-        externalPlayerId,
-        position: resolvedPosition,
-        slotType,
-        acquiredVia,
-      },
-    });
+    return await tx.rosterSlot.create({ data });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -114,6 +112,10 @@ export async function addPlayerToRoster({
     }
     throw error;
   }
+}
+
+export async function addPlayerToRoster(args: AddPlayerToRosterArgs): Promise<RosterSlot> {
+  return createRosterSlot(args.tx, await prepareRosterAdd(args));
 }
 
 async function resolvePlayerPosition(externalPlayerId: string): Promise<Position> {
@@ -175,10 +177,14 @@ export async function addDropPlayer({
   dropExternalPlayerId,
   ...addArgs
 }: AddPlayerToRosterArgs & { dropExternalPlayerId: string }): Promise<RosterSlot> {
-  await dropPlayerFromRoster({
-    tx: addArgs.tx,
-    teamId: addArgs.teamId,
-    externalPlayerId: dropExternalPlayerId,
-  });
-  return addPlayerToRoster(addArgs);
+  const where = { teamId_externalPlayerId: {
+    teamId: addArgs.teamId, externalPlayerId: dropExternalPlayerId,
+  } };
+  const drop = await addArgs.tx.rosterSlot.findUnique({ where });
+  if (!drop) {
+    throw new RosterMutationError("Player is not on this roster", "PLAYER_NOT_ON_ROSTER");
+  }
+  const data = await prepareRosterAdd(addArgs, drop);
+  await addArgs.tx.rosterSlot.delete({ where });
+  return createRosterSlot(addArgs.tx, data);
 }

@@ -2,17 +2,18 @@ import { AcquisitionType, MemberRole, TransactionType } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
+import { getPlayer } from "@/lib/players";
 import {
   addDropPlayer,
   addPlayerToRoster,
   dropPlayerFromRoster,
-  isPlayerRosteredInLeague,
   RosterMutationError,
   rosterMutationStatus,
 } from "@/lib/roster/mutate";
 import { currentWeek } from "@/lib/schedule/currentWeek";
 import { logTransaction } from "@/lib/transactions/log";
 import prisma from "@/lib/prisma";
+import { acquisitionEligibility, assertInstantAcquisition, lockLeagueAcquisitions } from "@/lib/waivers/policy";
 
 interface TransactionRequest {
   addPlayerId?: string;
@@ -108,29 +109,31 @@ export async function POST(
       );
     }
 
+    const player = addPlayerId ? await getPlayer(addPlayerId) : null;
     const result = await prisma.$transaction(async (tx) => {
+      await lockLeagueAcquisitions(tx, id);
       const week = await currentWeek(tx, id, team.league.season);
       let droppedExternalPlayerId: string | null = null;
       let added: Awaited<ReturnType<typeof addPlayerToRoster>> | null = null;
 
       if (addPlayerId) {
-        const existingTeamId = await isPlayerRosteredInLeague({
-          tx,
+        if (!player) throw new RosterMutationError("Unknown player", "UNKNOWN_PLAYER");
+        const settings = await tx.leagueSettings.findUnique({ where: { leagueId: id } });
+        if (!settings) throw new RosterMutationError("League settings are missing", "LEAGUE_SETTINGS_MISSING");
+        const eligibility = await acquisitionEligibility(tx, {
           leagueId: id,
-          externalPlayerId: addPlayerId,
+          season: team.league.season,
+          processDay: settings.waiverProcessDay,
+          players: new Map([[addPlayerId, player]]),
         });
-        if (existingTeamId) {
-          throw new RosterMutationError(
-            "Player is already rostered in this league",
-            "PLAYER_ALREADY_ROSTERED",
-          );
-        }
+        assertInstantAcquisition(eligibility.get(addPlayerId)!);
 
         const addArgs = {
           tx,
           teamId,
           leagueId: id,
           externalPlayerId: addPlayerId,
+          position: player.position,
           acquiredVia: AcquisitionType.FREE_AGENT,
         } as const;
         added = dropPlayerId

@@ -2,7 +2,7 @@ import {
   Prisma,
   TransactionStatus,
   type Transaction,
-  type TransactionType,
+  TransactionType,
 } from "@prisma/client";
 
 export interface LogTransactionArgs {
@@ -46,6 +46,7 @@ export async function logTransaction({
       season,
       relatedTradeId,
       relatedWaiverId,
+      processedAt: type === TransactionType.DROP ? new Date() : undefined,
       notes,
     },
   });

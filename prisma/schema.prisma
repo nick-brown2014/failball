@@ -549,6 +549,7 @@ model WaiverClaim {
   week             Int
   createdAt        DateTime     @default(now())
   processedAt      DateTime?
+  failureReason    String?
 
   league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -593,6 +594,7 @@ model Transaction {
   league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
+  @@index([leagueId, season, type, externalPlayerId, processedAt])
   @@map("transactions")
 }
 

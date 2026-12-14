@@ -15,6 +15,8 @@ import {
 import { currentWeek } from "@/lib/schedule/currentWeek";
 import { logTransaction } from "@/lib/transactions/log";
 import prisma from "@/lib/prisma";
+import { getPlayer } from "@/lib/players";
+import { acquisitionEligibility, assertInstantAcquisition, lockLeagueAcquisitions } from "@/lib/waivers/policy";
 
 interface RosterRequest {
   teamId?: unknown;
@@ -71,6 +73,7 @@ export async function POST(
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockLeagueAcquisitions(tx, id);
       const team = await tx.team.findFirst({
         where: { id: teamId, leagueId: id },
         select: { id: true },
@@ -80,7 +83,7 @@ export async function POST(
       }
       const league = await tx.league.findUnique({
         where: { id },
-        select: { season: true },
+        select: { season: true, settings: { select: { waiverProcessDay: true } } },
       });
       if (!league) {
         throw new CommissionerRosterError("League not found", "NOT_FOUND", 404);
@@ -119,6 +122,13 @@ export async function POST(
           "PLAYER_ROSTERED_ELSEWHERE",
         );
       }
+      const player = await getPlayer(externalPlayerId);
+      if (!player) throw new RosterMutationError("Unknown player", "UNKNOWN_PLAYER");
+      const eligibility = await acquisitionEligibility(tx, {
+        leagueId: id, season: league.season, processDay: league.settings?.waiverProcessDay ?? 3,
+        players: new Map([[externalPlayerId, player]]),
+      });
+      assertInstantAcquisition(eligibility.get(externalPlayerId)!);
 
       if (action === "add_drop") {
         await addDropPlayer({
@@ -128,6 +138,7 @@ export async function POST(
           externalPlayerId,
           dropExternalPlayerId,
           acquiredVia: AcquisitionType.FREE_AGENT,
+          position: player.position,
         });
         await logTransaction({
           tx,
@@ -160,6 +171,7 @@ export async function POST(
         leagueId: id,
         externalPlayerId,
         acquiredVia: AcquisitionType.FREE_AGENT,
+        position: player.position,
       });
       await logTransaction({
         tx,
