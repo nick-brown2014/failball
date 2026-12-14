@@ -74,7 +74,7 @@ test("manager joins and both teams draft", async ({ page, context }) => {
   }
 });
 
-test("lineup saves before kickoff and locks after kickoff", async ({ page, request }) => {
+test("lineup saves before kickoff and locks after kickoff", async ({ page, request }, info) => {
   await seed("lineup");
   await sync(request, `schedule?season=${season}`);
   await login(page);
@@ -82,6 +82,12 @@ test("lineup saves before kickoff and locks after kickoff", async ({ page, reque
   const lineup = page.locator("section").filter({ has: page.getByRole("heading", { name: "Weekly Lineup" }) });
   const slot = lineup.getByRole("link", { name: "Avery Alpha" }).locator("../..").getByRole("combobox");
   await expect(slot).toHaveValue("BENCH");
+  if (info.project.name === "390px") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    if (process.env.F5_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.F5_SCREENSHOTS}/team-after.png`, fullPage: true });
+    }
+  }
   await slot.selectOption("QB");
   const saved = page.waitForResponse((response) => response.url().includes("/lineup?") && response.request().method() === "PUT");
   await lineup.getByRole("button", { name: "Save Lineup" }).click();
