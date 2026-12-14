@@ -10,7 +10,10 @@ export function useDraftStream(
 
   useEffect(() => {
     const source = new EventSource(`/api/leagues/${leagueId}/draft/stream`);
-    source.onopen = () => setConnected(true);
+    source.onopen = () => {
+      setConnected(true);
+      onRefresh();
+    };
     source.onerror = () => setConnected(false);
     source.addEventListener("draft-update", () => {
       onRefresh();

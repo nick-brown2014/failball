@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
   getLastSeasonSummaries,
@@ -108,7 +108,7 @@ export async function getProjectedScores(options: {
   season: number;
   source?: string;
   externalPlayerIds?: string[];
-  prismaClient?: PrismaClient;
+  prismaClient?: Pick<Prisma.TransactionClient, "leagueSettings" | "playerProjection" | "playerWeekStats" | "player" | "$queryRaw">;
   leagueSettings?: Record<string, unknown>;
 }): Promise<ProjectedPlayerScore[]> {
   const {

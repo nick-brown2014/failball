@@ -377,8 +377,8 @@ export async function PATCH(
         return NextResponse.json({ error: "Draft needs a full draft order", code: "INCOMPLETE_ORDER" }, { status: 400 });
       }
       const now = new Date();
-      await prisma.draft.update({
-        where: { id: draft.id },
+      const started = await prisma.draft.updateMany({
+        where: { id: draft.id, status: DraftStatus.SCHEDULED },
         data: {
           status: DraftStatus.IN_PROGRESS,
           startedAt: now,
@@ -387,25 +387,34 @@ export async function PATCH(
           pickDeadline: new Date(now.getTime() + draft.secondsPerPick * 1000),
         },
       });
+      if (!started.count) {
+        return NextResponse.json({ error: "Draft cannot be started twice", code: "INVALID_STATUS" }, { status: 409 });
+      }
     } else if (action === "pause") {
       if (draft.status !== DraftStatus.IN_PROGRESS) {
         return NextResponse.json({ error: "Only an in-progress draft can be paused", code: "INVALID_STATUS" }, { status: 400 });
       }
-      await prisma.draft.update({
-        where: { id: draft.id },
+      const paused = await prisma.draft.updateMany({
+        where: { id: draft.id, status: DraftStatus.IN_PROGRESS },
         data: { status: DraftStatus.PAUSED, pickDeadline: null },
       });
+      if (!paused.count) {
+        return NextResponse.json({ error: "Draft is no longer in progress", code: "INVALID_STATUS" }, { status: 409 });
+      }
     } else if (action === "resume") {
       if (draft.status !== DraftStatus.PAUSED) {
         return NextResponse.json({ error: "Only a paused draft can be resumed", code: "INVALID_STATUS" }, { status: 400 });
       }
-      await prisma.draft.update({
-        where: { id: draft.id },
+      const resumed = await prisma.draft.updateMany({
+        where: { id: draft.id, status: DraftStatus.PAUSED },
         data: {
           status: DraftStatus.IN_PROGRESS,
           pickDeadline: new Date(Date.now() + draft.secondsPerPick * 1000),
         },
       });
+      if (!resumed.count) {
+        return NextResponse.json({ error: "Draft is no longer paused", code: "INVALID_STATUS" }, { status: 409 });
+      }
     } else {
       return NextResponse.json({ error: "Unknown draft action", code: "VALIDATION_ERROR" }, { status: 400 });
     }

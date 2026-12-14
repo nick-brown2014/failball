@@ -216,7 +216,7 @@ export async function getLastSeasonSummaries(
   season: number,
   settings: Record<string, unknown>,
   includePostseason = false,
-  prismaClient: PrismaClient = prisma,
+  prismaClient: Pick<PrismaClient, "$queryRaw"> = prisma,
 ) {
   if (externalPlayerIds.length === 0) return new Map<string, { totalPoints: number; avgPoints: number; weeksPlayed: number }>();
   const score = scoreExpression(settings);
@@ -246,7 +246,7 @@ export async function getLastSeasonSummaries(
 export async function getPositionMeanPerGame(
   season: number,
   settings: Record<string, unknown>,
-  prismaClient: PrismaClient = prisma,
+  prismaClient: Pick<PrismaClient, "$queryRaw"> = prisma,
 ): Promise<Map<string, number>> {
   const score = scoreExpression(settings);
   const rows = await prismaClient.$queryRaw<

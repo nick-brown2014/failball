@@ -164,6 +164,14 @@ export async function getDraftState(leagueId: string, email: string) {
     : [];
   const playersById = new Map(players.map((player) => [player.externalPlayerId, player]));
 
+  const queue = draft && member.team && draft.status !== DraftStatus.COMPLETED
+    ? await prisma.draftQueueEntry.findMany({
+        where: { draftId: draft.id, teamId: member.team.id },
+        orderBy: { position: "asc" },
+        select: { player: { select: { externalPlayerId: true, fullName: true, position: true } } },
+      })
+    : [];
+
   const rosterSlots = await prisma.rosterSlot.findMany({
     where: { teamId: { in: league.teams.map((team) => team.id) } },
     orderBy: { acquiredAt: "asc" },
@@ -247,6 +255,7 @@ export async function getDraftState(leagueId: string, email: string) {
         player: playersById.get(pick.externalPlayerId) ?? null,
       })) ?? [],
     callerTeamId: member.team?.id ?? null,
+    queue: queue.map((entry) => entry.player),
     roster: groupedRoster(
       (rosterByTeam.get(member.team?.id ?? "") ?? []).map((slot) => ({
         externalPlayerId: slot.externalPlayerId,
