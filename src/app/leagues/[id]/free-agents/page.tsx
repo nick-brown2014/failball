@@ -300,7 +300,7 @@ export default function FreeAgentsPage() {
                   {player.eligibility?.claimsOpen ? (
                     <Link
                       href={`/leagues/${leagueId}/waivers?q=${encodeURIComponent(player.fullName)}`}
-                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700"
+                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white! hover:bg-orange-700"
                     >
                       Claim
                     </Link>
