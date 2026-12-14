@@ -58,6 +58,7 @@ export async function GET(
         isPlayoff: true,
         homeScore: true,
         awayScore: true,
+        scoreCorrectedAt: true,
         homeTeamId: true,
         awayTeamId: true,
         homeTeam: { select: { id: true, name: true } },
@@ -135,6 +136,7 @@ export async function GET(
 
     return NextResponse.json({
       ...detail,
+      matchup: { ...detail.matchup, scoreCorrectedAt: matchup.scoreCorrectedAt?.toISOString() ?? null },
       status: matchup.isComplete
         ? "complete"
         : games.some((game) => game.status !== GameStatus.SCHEDULED)

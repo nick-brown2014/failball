@@ -410,7 +410,7 @@ A paid live feed (not free post-game data) is the default because live in-game s
 - `/api/sync/charting` — post-game, the two charted fields + `isFinal=true`.
 - `/api/sync/stats` — full-week nflverse backfill or audit.
 
-Schedules live in `vercel.json`; all routes are protected by a cron secret (`CRON_SECRET`, `src/lib/cron.ts`) and accept GET (what Vercel Cron sends) as well as POST. Note that sub-daily cron schedules require a paid Vercel plan, and Vercel Cron cannot go below 1/minute — if sub-minute latency matters, run `runLiveSync()` from a long-running worker instead of the route. Score updates are pushed to clients over SSE (`/api/live/stream`, sample subscriber in `src/lib/realtime/useLiveScores.ts`); swap in hosted pub/sub (Pusher/Ably) via `REALTIME_WEBHOOK_URL` if serverless instance affinity becomes a problem.
+Schedules live in `vercel.json`; all routes are protected by a cron secret (`CRON_SECRET`, `src/lib/cron.ts`) and accept GET (what Vercel Cron sends) as well as POST. Note that sub-daily cron schedules require a paid Vercel plan, and Vercel Cron cannot go below 1/minute — if sub-minute latency matters, run `runLiveSync()` from a long-running worker instead of the route. League members read authoritative totals from `/api/live/snapshot` on a bounded polling interval, on reconnect and when the same instance delivers an SSE hint (`/api/live/stream`). The in-process event bus is not shared across serverless instances.
 
 The schema uses `externalPlayerId` fields to reference players, plus ID-crosswalk columns on `Player` (`gsisId`, `sleeperId`, `sportsDataId`, `chartingId`) so all four sources resolve to one player.
 

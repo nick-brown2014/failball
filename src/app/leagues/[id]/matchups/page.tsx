@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import ScoreStatusBadge from "@/components/ScoreStatusBadge";
+import { scoreStatus } from "@/lib/realtime/liveScoreState";
 import { useLiveScores } from "@/lib/realtime/useLiveScores";
 
 interface ScheduleMatchup {
@@ -13,6 +15,7 @@ interface ScheduleMatchup {
   isPlayoff: boolean;
   homeScore: number | null;
   awayScore: number | null;
+  scoreCorrectedAt: string | null;
   homeTeam: { id: string; name: string };
   awayTeam: { id: string; name: string };
 }
@@ -49,8 +52,11 @@ function currentWeek(weeks: ScheduleWeek[]): number | null {
 }
 
 export default function MatchupsPage() {
-  const params = useParams<{ id: string }>();
-  const leagueId = params.id;
+  const { id } = useParams<{ id: string }>();
+  return <Matchups key={id} leagueId={id} />;
+}
+
+function Matchups({ leagueId }: { leagueId: string }) {
   const { status } = useSession();
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
@@ -58,7 +64,9 @@ export default function MatchupsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loadErrorCode, setLoadErrorCode] = useState("");
-  const { scores, connected } = useLiveScores(leagueId);
+  const { scores, snapshotStale, forbidden, scoreAgeMs } = useLiveScores(
+    status === "authenticated" ? leagueId : undefined,
+  );
 
   const loadData = useCallback(async () => {
     try {
@@ -108,18 +116,8 @@ export default function MatchupsPage() {
 
   const activeWeek =
     schedule?.weeks.find((week) => week.week === selectedWeek) ?? null;
-  const matchups = useMemo(
-    () =>
-      (activeWeek?.matchups ?? []).map((matchup) => {
-        const live = scores.find(
-          (score) => score.matchupId === matchup.id && score.week === matchup.week,
-        );
-        return live
-          ? { ...matchup, homeScore: live.homeScore, awayScore: live.awayScore }
-          : matchup;
-      }),
-    [activeWeek, scores],
-  );
+  const matchups = activeWeek?.matchups ?? [];
+  const scoresById = new Map(scores.map((score) => [score.matchupId, score]));
 
   if (status === "loading" || loading) {
     return <div className="flex min-h-screen items-center justify-center">Loading...</div>;
@@ -136,17 +134,17 @@ export default function MatchupsPage() {
     );
   }
 
-  if (!schedule) {
+  if (!schedule || forbidden) {
     const notFound = loadErrorCode === "NOT_FOUND";
-    const forbidden = loadErrorCode === "FORBIDDEN";
+    const accessDenied = forbidden || loadErrorCode === "FORBIDDEN";
     return (
       <div className="min-h-screen w-full font-sans">
         <main className="mx-auto max-w-4xl px-4 py-12 text-center">
           <h1 className="mb-4 text-2xl font-bold">
-            {notFound ? "League Not Found" : forbidden ? "Access Denied" : "Unable to Load Matchups"}
+            {accessDenied ? "Access Denied" : notFound ? "League Not Found" : "Unable to Load Matchups"}
           </h1>
           <p className="mb-4 text-gray-600 dark:text-gray-400">
-            {error || "The matchups could not be loaded."}
+            {accessDenied ? "You are not a member of this league." : error || "The matchups could not be loaded."}
           </p>
           <Link href="/dashboard" className="text-orange-600 hover:text-orange-500">
             Return to Dashboard
@@ -168,10 +166,6 @@ export default function MatchupsPage() {
             <p className="text-gray-600 dark:text-gray-400">Season {schedule.season}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-2 text-sm text-gray-500">
-              <span className={`inline-block h-2 w-2 rounded-full ${connected ? "bg-green-500" : "bg-gray-400"}`} />
-              {connected ? "Live" : "Reconnecting"}
-            </span>
             {schedule.weeks.length > 0 && (
               <label className="flex items-center gap-2 text-sm">
                 Week
@@ -211,33 +205,38 @@ export default function MatchupsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {matchups.map((matchup) => (
-              <Link
-                key={matchup.id}
-                href={`/leagues/${leagueId}/matchups/${matchup.id}`}
-                className="block rounded-lg bg-white p-5 shadow-lg hover:ring-1 hover:ring-orange-300 dark:bg-gray-800"
-              >
-                <div className="mb-4 flex items-center justify-between text-xs uppercase tracking-wide text-gray-500">
-                  <span>{matchup.isComplete ? "Final" : matchup.isPlayoff ? "Playoff" : "Scheduled"}</span>
-                  <span>Week {matchup.week}</span>
-                </div>
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-                  <TeamSide
-                    team={matchup.homeTeam}
-                    score={matchup.homeScore}
-                    isViewer={matchup.homeTeam.id === teamId}
-                    align="right"
-                  />
-                  <span className="text-sm font-medium text-gray-400">vs</span>
-                  <TeamSide
-                    team={matchup.awayTeam}
-                    score={matchup.awayScore}
-                    isViewer={matchup.awayTeam.id === teamId}
-                    align="left"
-                  />
-                </div>
-              </Link>
-            ))}
+            {matchups.map((matchup) => {
+              const live = scoresById.get(matchup.id);
+              const score = live ?? matchup;
+              const badge = scoreStatus(score, live ? scoreAgeMs(live.updatedAt) : 0, snapshotStale || !live);
+              return (
+                <Link
+                  key={matchup.id}
+                  href={`/leagues/${leagueId}/matchups/${matchup.id}`}
+                  className="block rounded-lg bg-white p-5 shadow-lg hover:ring-1 hover:ring-orange-300 dark:bg-gray-800"
+                >
+                  <div className="mb-4 flex items-center justify-between text-xs uppercase tracking-wide text-gray-500">
+                    <ScoreStatusBadge {...badge} />
+                    <span>{matchup.isPlayoff ? "Playoff · " : ""}Week {matchup.week}</span>
+                  </div>
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                    <TeamSide
+                      team={matchup.homeTeam}
+                      score={score.homeScore}
+                      isViewer={matchup.homeTeam.id === teamId}
+                      align="right"
+                    />
+                    <span className="text-sm font-medium text-gray-400">vs</span>
+                    <TeamSide
+                      team={matchup.awayTeam}
+                      score={score.awayScore}
+                      isViewer={matchup.awayTeam.id === teamId}
+                      align="left"
+                    />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </main>
