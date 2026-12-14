@@ -1,15 +1,5 @@
-/**
- * Fantasy-relevant NFL player directory.
- *
- * Source is Sleeper's free player list (`https://api.sleeper.app/v1/players/nfl`,
- * no API key) via the existing `sleeper` player provider. The payload is ~5MB and
- * changes at most daily, so it is normalized once and cached in the server
- * process; the full player universe is deliberately NOT persisted -- rosters
- * reference players by `externalPlayerId` only.
- */
-
 import { Position } from "@prisma/client";
-import { getPlayerProvider } from "@/lib/nfl";
+import prisma from "@/lib/prisma";
 
 export interface FailballPlayer {
   externalPlayerId: string;
@@ -45,7 +35,7 @@ const ROSTERABLE_POSITIONS = new Set<string>([
   Position.DEF,
 ]);
 
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 1000;
 
 interface PlayerCache {
   players: FailballPlayer[];
@@ -63,7 +53,20 @@ export function toRosterablePosition(value?: string | null): Position | null {
 }
 
 async function loadPlayers(): Promise<PlayerCache> {
-  const records = await getPlayerProvider().getPlayers();
+  const records = await prisma.player.findMany({
+    where: {
+      active: true,
+      position: { in: [...ROSTERABLE_POSITIONS] as Position[] },
+    },
+    select: {
+      externalPlayerId: true,
+      fullName: true,
+      position: true,
+      nflTeam: true,
+      injuryStatus: true,
+      active: true,
+    },
+  });
 
   const players: FailballPlayer[] = [];
   for (const record of records) {
@@ -153,7 +156,7 @@ export async function searchPlayers({
   };
 }
 
-/** Test/ops escape hatch: drop the cached directory so the next read refetches. */
+/** Drop the local directory snapshot so the next read reloads it from Postgres. */
 export function clearPlayerCache(): void {
   cache = null;
 }

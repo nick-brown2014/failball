@@ -94,8 +94,8 @@ export default function LeagueHeader() {
   return (
     <header className="sticky top-0 z-40 w-full shadow-sm">
       <div className="bg-slate-900 text-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-4">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 md:flex-nowrap">
             <Link href="/dashboard" className="shrink-0 text-lg font-bold tracking-tight">
               Fantasy Failball
             </Link>
@@ -103,7 +103,7 @@ export default function LeagueHeader() {
             <div className="min-w-0">
               <span className="block truncate text-sm font-semibold sm:text-base">{leagueName}</span>
               {activeSeason && (
-                <span className="mt-0.5 inline-flex items-center gap-2 rounded-full bg-slate-700 px-2 py-0.5 text-xs text-slate-200">
+                <span className="mt-0.5 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-700 px-2 py-0.5 text-xs text-slate-200">
                   Season {activeSeason.season}
                   {activeSeason.isUpcoming && (
                     <span className="rounded bg-orange-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
@@ -114,16 +114,16 @@ export default function LeagueHeader() {
               )}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-3 text-sm">
+          <div className="flex min-w-0 items-center gap-3 text-sm md:shrink-0">
             <Link href="/rules" className="hover:text-orange-300">Rules</Link>
             <Link href="/contact" className="hover:text-orange-300">Contact</Link>
-            <div className="relative" ref={accountRef}>
+            <div className="relative ml-auto min-w-0" ref={accountRef}>
               <button
                 type="button"
                 aria-expanded={accountOpen}
                 aria-haspopup="menu"
                 onClick={() => setAccountOpen((open) => !open)}
-                className="max-w-40 truncate rounded px-2 py-1 font-medium hover:bg-slate-800"
+                className="max-w-full truncate rounded px-2 py-1 font-medium hover:bg-slate-800 md:max-w-40"
               >
                 {session?.user?.name || session?.user?.email || "Account"} ▾
               </button>
@@ -146,7 +146,7 @@ export default function LeagueHeader() {
               aria-expanded={mobileOpen}
               aria-controls="league-mobile-nav"
               onClick={() => setMobileOpen((open) => !open)}
-              className="rounded p-1 hover:bg-slate-800 md:hidden"
+              className="shrink-0 rounded p-1 hover:bg-slate-800 md:hidden"
               aria-label="Toggle league navigation"
             >
               <span className="text-xl">☰</span>

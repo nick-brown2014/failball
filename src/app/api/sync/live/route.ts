@@ -10,6 +10,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireCronAuth } from "@/lib/cron";
 import { runLiveSync } from "@/lib/nfl/liveSync";
+import { recordSyncHealth } from "@/lib/nfl/syncHealth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,8 +21,10 @@ async function handle(request: NextRequest) {
 
   try {
     const result = await runLiveSync();
+    await recordSyncHealth("live", true);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
+    await recordSyncHealth("live", false).catch(console.error);
     console.error("sync/live failed", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unknown error" },

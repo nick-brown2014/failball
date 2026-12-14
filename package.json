@@ -14,6 +14,7 @@
     "backfill": "npx tsx scripts/backfill-season.ts",
     "projections": "npx tsx scripts/sync-projections.ts",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "test:watch": "vitest"
   },
   "prisma": {
@@ -33,6 +34,7 @@
     "resend": "^6.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.57.0",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.19.17",

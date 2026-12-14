@@ -47,8 +47,7 @@ export class SleeperProvider implements NflPlayerProvider {
 
   private async fetchPlayers(): Promise<SleeperPlayer[]> {
     const response = await fetch(`${BASE_URL}/players/nfl`, {
-      // ~5MB payload that changes daily at most.
-      next: { revalidate: 60 * 60 * 6 },
+      cache: "no-store",
     });
     if (!response.ok) {
       throw new Error(`Sleeper players failed: ${response.status} ${response.statusText}`);

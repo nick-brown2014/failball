@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const getPlayers = vi.fn();
+const findMany = vi.fn();
 
-vi.mock("@/lib/nfl", () => ({
-  getPlayerProvider: () => ({ name: "sleeper", getPlayers }),
+vi.mock("@/lib/prisma", () => ({
+  default: { player: { findMany: (...args: unknown[]) => findMany(...args) } },
 }));
 
 import {
@@ -50,8 +50,8 @@ const records = [
 describe("players service", () => {
   beforeEach(() => {
     clearPlayerCache();
-    getPlayers.mockReset();
-    getPlayers.mockResolvedValue(records);
+    findMany.mockReset();
+    findMany.mockResolvedValue(records);
   });
 
   it("keeps only active, rosterable positions and sorts by name", async () => {
@@ -80,11 +80,16 @@ describe("players service", () => {
     expect(page2.hasMore).toBe(false);
   });
 
-  it("fetches the directory once and serves later reads from cache", async () => {
-    await Promise.all([searchPlayers({}), searchPlayers({}), getPlayerMap()]);
-    await searchPlayers({});
-
-    expect(getPlayers).toHaveBeenCalledTimes(1);
+  it("queries Postgres once and never fetches upstream on cold or warm reads", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected upstream fetch"));
+    try {
+      await Promise.all([searchPlayers({}), searchPlayers({}), getPlayerMap()]);
+      await searchPlayers({});
+      expect(findMany).toHaveBeenCalledTimes(1);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("exposes an id lookup for roster enrichment", async () => {

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function Navigation() {
   return (
-    <nav className="bg-[var(--nav)] w-full flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 overflow-hidden">
+    <nav className="bg-[var(--nav)] flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 p-4 dark:border-gray-700">
       <Link 
         href="/" 
         className="font-bold text-xl text-foreground hover:opacity-80 transition-opacity"
@@ -10,7 +10,7 @@ export default function Navigation() {
         Fantasy Failball
       </Link>
       
-      <div className="flex items-center justify-end gap-6 pr-4">
+      <div className="flex items-center gap-4 sm:gap-6 sm:pr-4">
         <Link 
           href="/rules" 
           className="text-slate-100 hover:opacity-80 transition-colors font-medium"

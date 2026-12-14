@@ -1,3 +1,5 @@
+import { recordSyncHealth } from "@/lib/nfl/syncHealth";
+
 /**
  * Live score transport (Server-Sent Events).
  *
@@ -134,7 +136,8 @@ export async function publishMatchupScores(
   const webhookUrl = process.env.REALTIME_WEBHOOK_URL;
   if (webhookUrl) {
     try {
-      await fetch(webhookUrl, {
+      await recordSyncHealth(`scores:${season}:${week}`, true).catch(console.error);
+      const response = await fetch(webhookUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -144,7 +147,10 @@ export async function publishMatchupScores(
         },
         body: JSON.stringify(event),
       });
+      if (!response.ok) throw new Error(`Realtime webhook returned ${response.status}`);
+      await recordSyncHealth(`delivery:${season}:${week}`, true);
     } catch (error) {
+      await recordSyncHealth(`delivery:${season}:${week}`, false).catch(console.error);
       console.error("Failed to forward live scores to pub/sub", error);
     }
   }
