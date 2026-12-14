@@ -1,41 +1,56 @@
 "use client";
 
-/**
- * Sample subscriber for the live score transport.
- *
- * Subscribes to `/api/live/stream` and keeps the latest score per matchup. The
- * full matchup UI is Phase 5; this hook exists so the transport can be consumed
- * (and demoed via `LiveScoreTicker`) today.
- */
-
 import { useEffect, useState } from "react";
-import type { LiveScoreEvent, MatchupScoreUpdate } from "./events";
+import { SNAPSHOT_STALE_MS, type ScoreSnapshot } from "./liveScoreState";
+import { watchLiveScores } from "./watchLiveScores";
 
-export function useLiveScores(leagueId?: string) {
-  const [scores, setScores] = useState<Record<string, MatchupScoreUpdate>>({});
-  const [connected, setConnected] = useState(false);
+export function useLiveScores(leagueId?: string, matchupId?: string) {
+  const key = JSON.stringify([leagueId, matchupId]);
+  const [state, setState] = useState<{
+    key: string;
+    snapshot: ScoreSnapshot | null;
+    receivedAt: number;
+    unavailable: boolean;
+    forbidden: boolean;
+  }>();
+  const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
-    const url = leagueId
-      ? `/api/live/stream?leagueId=${encodeURIComponent(leagueId)}`
-      : "/api/live/stream";
-    const source = new EventSource(url);
-
-    source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false);
-    source.addEventListener("matchup-scores", (event) => {
-      const payload = JSON.parse((event as MessageEvent).data) as LiveScoreEvent;
-      setScores((current) => {
-        const next = { ...current };
-        for (const matchup of payload.matchups) {
-          next[matchup.matchupId] = matchup;
-        }
-        return next;
-      });
+    if (!leagueId) return;
+    const stop = watchLiveScores(leagueId, matchupId, (update) => {
+      const receivedAt = Date.now();
+      setNow(receivedAt);
+      setState((previous) => ({
+        key,
+        snapshot: update === "forbidden" ? null : update === "unavailable"
+          ? previous?.key === key ? previous.snapshot : null
+          : update,
+        receivedAt: update === "unavailable" && previous?.key === key
+          ? previous.receivedAt : receivedAt,
+        unavailable: update === "unavailable",
+        forbidden: update === "forbidden",
+      }));
     });
+    function tick() {
+      if (!document.hidden) setNow(Date.now());
+    }
+    const clock = setInterval(tick, 5_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      stop();
+      clearInterval(clock);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [key, leagueId, matchupId]);
 
-    return () => source.close();
-  }, [leagueId]);
-
-  return { scores: Object.values(scores), connected };
+  const current = state?.key === key ? state : undefined;
+  const snapshot = current?.snapshot;
+  const elapsedMs = current ? Math.max(0, now - current.receivedAt) : 0;
+  return {
+    scores: snapshot?.scores ?? [],
+    snapshotStale: !snapshot || current.unavailable || elapsedMs >= SNAPSHOT_STALE_MS,
+    forbidden: current?.forbidden ?? false,
+    scoreAgeMs: (updatedAt: string) =>
+      snapshot ? Date.parse(snapshot.asOf) - Date.parse(updatedAt) + elapsedMs : 0,
+  };
 }

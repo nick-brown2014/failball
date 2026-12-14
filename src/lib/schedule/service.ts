@@ -16,6 +16,7 @@ export interface ScheduleWeek {
     isPlayoff: boolean;
     homeScore: number | null;
     awayScore: number | null;
+    scoreCorrectedAt: string | null;
     homeTeam: { id: string; name: string };
     awayTeam: { id: string; name: string };
   }>;
@@ -51,6 +52,7 @@ export async function getSchedule(options: {
       isPlayoff: true,
       homeScore: true,
       awayScore: true,
+      scoreCorrectedAt: true,
       homeTeam: { select: { id: true, name: true } },
       awayTeam: { select: { id: true, name: true } },
     },
@@ -66,6 +68,7 @@ export async function getSchedule(options: {
       isPlayoff: matchup.isPlayoff,
       homeScore: matchup.homeScore == null ? null : Number(matchup.homeScore),
       awayScore: matchup.awayScore == null ? null : Number(matchup.awayScore),
+      scoreCorrectedAt: matchup.scoreCorrectedAt?.toISOString() ?? null,
       homeTeam: matchup.homeTeam,
       awayTeam: matchup.awayTeam,
     });

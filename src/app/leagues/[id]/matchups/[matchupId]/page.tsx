@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import ScoreStatusBadge from "@/components/ScoreStatusBadge";
+import { scoreStatus } from "@/lib/realtime/liveScoreState";
 import { useLiveScores } from "@/lib/realtime/useLiveScores";
 
 interface BreakdownEntry {
@@ -27,18 +29,18 @@ interface MatchupSide {
   teamId: string;
   teamName: string;
   players: MatchupPlayer[];
-  starterTotal: number;
 }
 
 interface MatchupDetail {
-  status: "complete" | "live" | "upcoming";
   matchup: {
     id: string;
     season: number;
     week: number;
     isPlayoff: boolean;
+    isComplete: boolean;
     homeScore: number | null;
     awayScore: number | null;
+    scoreCorrectedAt: string | null;
   };
   home: MatchupSide;
   away: MatchupSide;
@@ -58,20 +60,6 @@ function humanizeField(field: string): string {
       return lower.charAt(0).toUpperCase() + lower.slice(1);
     })
     .join(" ");
-}
-
-function statusLabel(status: MatchupDetail["status"]): string {
-  return status === "complete" ? "Final" : status === "live" ? "Live" : "Upcoming";
-}
-
-function statusClasses(status: MatchupDetail["status"]): string {
-  if (status === "complete") {
-    return "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200";
-  }
-  if (status === "live") {
-    return "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300";
-  }
-  return "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300";
 }
 
 function PlayerRow({
@@ -144,7 +132,7 @@ function PlayerRow({
   );
 }
 
-function TeamColumn({ side }: { side: MatchupSide }) {
+function TeamColumn({ side, score }: { side: MatchupSide; score: number | null }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const starters = side.players.filter((player) => player.isStarter);
   const bench = side.players.filter((player) => !player.isStarter);
@@ -156,7 +144,7 @@ function TeamColumn({ side }: { side: MatchupSide }) {
           <h2 className="text-xl font-semibold">{side.teamName}</h2>
           <p className="text-xs text-gray-500 dark:text-gray-400">Starting lineup</p>
         </div>
-        <p className="text-2xl font-bold text-orange-600">{side.starterTotal.toFixed(2)}</p>
+        <p className="text-2xl font-bold text-orange-600">{score === null ? "—" : score.toFixed(2)}</p>
       </div>
       <ul className="space-y-2">
         {starters.map((player) => (
@@ -198,48 +186,58 @@ function TeamColumn({ side }: { side: MatchupSide }) {
 }
 
 export default function MatchupDetailPage() {
-  const params = useParams<{ id: string; matchupId: string }>();
-  const { scores } = useLiveScores(params.id);
+  const { id, matchupId } = useParams<{ id: string; matchupId: string }>();
+  return <MatchupDetailView key={JSON.stringify([id, matchupId])} leagueId={id} matchupId={matchupId} />;
+}
+
+function MatchupDetailView({ leagueId, matchupId }: { leagueId: string; matchupId: string }) {
+  const { scores, snapshotStale, forbidden, scoreAgeMs } = useLiveScores(leagueId, matchupId);
   const [detail, setDetail] = useState<MatchupDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadDetail = useCallback(async () => {
-    const response = await fetch(
-      `/api/leagues/${params.id}/matchups/${params.matchupId}`,
-    );
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Unable to load matchup");
-    setDetail(payload);
-    setError("");
-  }, [params.id, params.matchupId]);
-
+  const liveScore = scores.find((score) => score.matchupId === matchupId);
+  const scoreVersion = liveScore?.updatedAt;
   useEffect(() => {
-    setLoading(true);
-    loadDetail()
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [loadDetail]);
+    if (forbidden) return;
+    const controller = new AbortController();
+    async function loadDetail() {
+      try {
+        const response = await fetch(`/api/leagues/${leagueId}/matchups/${matchupId}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const payload = await response.json();
+        if (controller.signal.aborted) return;
+        if (response.status === 401 || response.status === 403) setDetail(null);
+        if (!response.ok) throw new Error(payload.error || "Unable to load matchup");
+        setDetail(payload);
+        setError("");
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Unable to load matchup");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void loadDetail();
+    return () => controller.abort();
+  }, [leagueId, matchupId, scoreVersion, forbidden]);
 
-  const liveScore = scores.find((score) => score.matchupId === params.matchupId);
-  useEffect(() => {
-    if (!liveScore) return;
-    loadDetail().catch(() => setError("Unable to refresh matchup"));
-  }, [liveScore, loadDetail]);
-
-  if (loading) {
+  if (loading && !forbidden) {
     return <div className="flex min-h-screen items-center justify-center">Loading...</div>;
   }
 
-  if (error || !detail) {
+  if (forbidden || !detail) {
     return (
       <div className="min-h-screen w-full font-sans">
         <main className="mx-auto max-w-3xl px-4 py-12 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Unable to Load Matchup</h1>
+          <h1 className="mb-4 text-2xl font-bold">{forbidden ? "Access Denied" : "Unable to Load Matchup"}</h1>
           <p className="mb-4 text-gray-600 dark:text-gray-400">
-            {error || "The matchup could not be found."}
+            {forbidden ? "You are not a member of this league." : error || "The matchup could not be found."}
           </p>
-          <Link href={`/leagues/${params.id}/overview`} className="text-orange-600 hover:text-orange-500">
+          <Link href={`/leagues/${leagueId}/overview`} className="text-orange-600 hover:text-orange-500">
             Return to league
           </Link>
         </main>
@@ -247,11 +245,13 @@ export default function MatchupDetailPage() {
     );
   }
 
+  const score = liveScore ?? detail.matchup;
+  const badge = scoreStatus(score, scoreVersion ? scoreAgeMs(scoreVersion) : 0, snapshotStale || !liveScore);
   return (
     <div className="min-h-screen w-full font-sans">
       <main className="mx-auto max-w-6xl px-4 py-8">
         <Link
-          href={`/leagues/${params.id}/overview`}
+          href={`/leagues/${leagueId}/overview`}
           className="mb-4 inline-block text-sm text-orange-600 hover:text-orange-500"
         >
           &larr; Back to league
@@ -266,13 +266,12 @@ export default function MatchupDetailPage() {
               {detail.away.teamName} at {detail.home.teamName}
             </h1>
           </div>
-          <span className={`rounded-full px-3 py-1 text-sm font-medium ${statusClasses(detail.status)}`}>
-            {statusLabel(detail.status)}
-          </span>
+          <ScoreStatusBadge {...badge} />
         </div>
+        {error && <p className="mb-4 text-sm text-amber-700 dark:text-amber-300">Unable to refresh the lineup breakdown.</p>}
         <div className="grid gap-6 lg:grid-cols-2">
-          <TeamColumn side={detail.home} />
-          <TeamColumn side={detail.away} />
+          <TeamColumn side={detail.home} score={score.homeScore} />
+          <TeamColumn side={detail.away} score={score.awayScore} />
         </div>
       </main>
     </div>
