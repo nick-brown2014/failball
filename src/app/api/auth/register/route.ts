@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       // An attacker cannot determine if an email is registered based on the response
       return NextResponse.json(
         {
-          message: "If this email is not already registered, your account has been created. Please check your email to verify your account.",
+          message: "If this email is not already registered, your account has been created.",
         },
         { status: 200 }
       );
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     // This prevents attackers from distinguishing between new and existing accounts
     return NextResponse.json(
       {
-        message: "If this email is not already registered, your account has been created. Please check your email to verify your account.",
+        message: "If this email is not already registered, your account has been created.",
       },
       { status: 200 }
     );

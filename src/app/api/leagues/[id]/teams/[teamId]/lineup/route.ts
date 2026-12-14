@@ -12,7 +12,7 @@ import {
   type LineupError,
   type LineupRosterRow,
 } from "@/lib/lineup/logic";
-import { replaceTeamLineup, syncTeamLineup } from "@/lib/lineup/service";
+import { isStartingSlot, replaceTeamLineup, syncTeamLineup } from "@/lib/lineup/service";
 
 const slots = Object.values(LineupSlot);
 
@@ -176,6 +176,12 @@ export async function PUT(
       }
       if (errors.length > 0) return { errors };
       await replaceTeamLineup(teamId, season, week, assignments, roster, tx);
+      if (assignments.some(({ slot }) => isStartingSlot(slot))) {
+        await tx.team.updateMany({
+          where: { id: teamId, OR: [{ lineupSetSeason: null }, { lineupSetSeason: { lt: season } }] },
+          data: { lineupSetSeason: season },
+        });
+      }
       return { errors: [] };
     });
     if (result.errors.length > 0) return errorResponse("Lineup could not be saved", "VALIDATION_ERROR", 400, result.errors);

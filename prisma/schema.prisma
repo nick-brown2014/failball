@@ -281,6 +281,7 @@ model Team {
   pointsAgainst Decimal @default(0) @db.Decimal(10, 2)
   waiverPriority Int @default(1)
   faabBudget Decimal @default(100) @db.Decimal(10, 2)
+  lineupSetSeason Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

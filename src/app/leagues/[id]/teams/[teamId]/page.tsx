@@ -469,7 +469,7 @@ export default function TeamRosterPage() {
             <section className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-semibold">Weekly Lineup</h2>
+                  <h2 id="weekly-lineup" className="text-xl font-semibold">Weekly Lineup</h2>
                   <p className="text-sm text-gray-500 dark:text-gray-400">
                     Past-week lineups are snapshots and do not change with roster moves.
                   </p>

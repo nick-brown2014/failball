@@ -57,8 +57,11 @@ function validateName(name: string, isSignUp: boolean): string | undefined {
   return undefined;
 }
 
-export default function AuthForm() {
-  const [isSignUp, setIsSignUp] = useState(false);
+export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashboard" }: {
+  initialSignUp?: boolean;
+  callbackUrl?: string;
+}) {
+  const [isSignUp, setIsSignUp] = useState(initialSignUp);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -105,25 +108,22 @@ export default function AuthForm() {
           const data = await res.json();
           throw new Error(data.error || "Registration failed");
         }
-
-        await signIn("credentials", {
-          email: email.trim().toLowerCase(),
-          password,
-          callbackUrl: "/dashboard",
-        });
-      } else {
-        const result = await signIn("credentials", {
-          email: email.trim().toLowerCase(),
-          password,
-          redirect: false,
-        });
-
-        if (result?.error) {
-          throw new Error("Invalid email or password");
-        }
-
-        window.location.href = "/dashboard";
       }
+
+      const result = await signIn("credentials", {
+        email: email.trim().toLowerCase(),
+        password,
+        callbackUrl,
+        redirect: false,
+      });
+
+      if (!result?.ok || result.error) {
+        throw new Error(isSignUp
+          ? "Could not sign you in. If you already have an account, try signing in."
+          : "Invalid email or password");
+      }
+
+      window.location.href = callbackUrl;
     } catch (err) {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {

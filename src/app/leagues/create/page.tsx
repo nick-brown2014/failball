@@ -54,7 +54,7 @@ export default function CreateLeaguePage() {
         return;
       }
 
-      router.push(`/leagues/${data.league.id}`);
+      router.push(`/leagues/${data.league.id}/overview`);
     } catch {
       setError("An error occurred while creating the league");
     } finally {

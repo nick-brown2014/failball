@@ -1,9 +1,12 @@
 "use client";
 
+import type { MemberRole } from "@prisma/client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
+import { invitePath } from "@/lib/invites";
+import { leagueOnboardingSteps, type LeagueOnboarding } from "@/lib/leagueOnboarding";
 import {
   ACTIVITY_TYPE_LABELS,
   groupActivity,
@@ -112,7 +115,8 @@ export default function LeaguePage() {
   const params = useParams<{ id: string }>();
   const { status } = useSession();
   const [league, setLeague] = useState<LeagueData | null>(null);
-  const [role, setRole] = useState("");
+  const [role, setRole] = useState<MemberRole | null>(null);
+  const [onboarding, setOnboarding] = useState<LeagueOnboarding | null>(null);
   const [userId, setUserId] = useState("");
   const [invite, setInvite] = useState<Invite | null>(null);
   const [loading, setLoading] = useState(true);
@@ -148,6 +152,7 @@ export default function LeaguePage() {
         }
         setLeague(data.league);
         setRole(data.role);
+        setOnboarding(data.onboarding);
         setUserId(data.userId);
       })
       .catch((err: Error) => setError(err.message))
@@ -270,6 +275,8 @@ export default function LeaguePage() {
       }
 
       setInvite(data.invite);
+      setCopyMessage("");
+      setOnboarding((current) => current && { ...current, hasInvite: true });
     } catch {
       setInviteError("Unable to create invite");
     }
@@ -280,9 +287,13 @@ export default function LeaguePage() {
       return;
     }
 
-    await navigator.clipboard.writeText(invite.code);
-    setCopyMessage("Copied");
-    setTimeout(() => setCopyMessage(""), 1500);
+    try {
+      await navigator.clipboard.writeText(new URL(invitePath(invite.code), window.location.origin).href);
+      setCopyMessage("Link copied");
+      setTimeout(() => setCopyMessage(""), 1500);
+    } catch {
+      setCopyMessage("Could not copy link");
+    }
   };
 
   const resetSeason = async () => {
@@ -385,6 +396,9 @@ export default function LeaguePage() {
     weeks.find((week) => week.week === selectedWeek) ?? weeks[0] ?? null;
   const recentActivity = groupActivity(activity).slice(0, 5);
   const myTeam = league.teams.find((team) => team.user.id === userId);
+  const onboardingSteps = onboarding && role ? leagueOnboardingSteps({
+    ...onboarding, role, leagueId: league.id, teamId: myTeam?.id, teamCount: league.teams.length, maxTeams: league.maxTeams,
+  }) : null;
   const myMatchup = myTeam
     ? activeWeek?.matchups.find(
         (matchup) =>
@@ -426,20 +440,48 @@ export default function LeaguePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-orange-800 dark:text-orange-200">
-                  Share this invite code
+                  Share this invite link
                 </p>
-                <p className="text-2xl font-bold tracking-widest">
-                  {invite.code}
-                </p>
+                <Link href={invitePath(invite.code)} className="break-all font-medium text-orange-700 underline dark:text-orange-300">
+                  {invitePath(invite.code)}
+                </Link>
               </div>
               <button
                 onClick={copyInvite}
                 className="rounded-md border border-orange-600 px-3 py-2 text-sm text-orange-700 hover:bg-orange-100 dark:text-orange-300"
               >
-                {copyMessage || "Copy code"}
+                {copyMessage || "Copy invite link"}
               </button>
             </div>
           </div>
+        )}
+
+        {onboardingSteps && (
+          <section aria-labelledby="preseason-checklist" className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+            <h2 id="preseason-checklist" className="mb-4 text-xl font-semibold">Preseason checklist</h2>
+            <ol className="space-y-3">
+              {onboardingSteps.map(({ label, complete, description, action }) => (
+                <li key={label} className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-medium">{label}</span>
+                    <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">
+                      {complete ? "Complete" : "To do"}
+                    </span>
+                    {description && <p className="text-sm text-gray-600 dark:text-gray-400">{description}</p>}
+                  </div>
+                  {action && (action.href ? (
+                    <Link href={action.href} className="text-sm font-medium text-orange-700 underline dark:text-orange-300">
+                      {action.label}
+                    </Link>
+                  ) : (
+                    <button type="button" onClick={createInvite} className="text-sm font-medium text-orange-700 underline dark:text-orange-300">
+                      {action.label}
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ol>
+          </section>
         )}
 
         {role === "COMMISSIONER" && (
