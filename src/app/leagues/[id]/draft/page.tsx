@@ -72,6 +72,7 @@ type DraftState = {
     autopick: boolean;
   }>;
   callerTeamId: string | null;
+  queue: Array<Pick<DraftPlayer, "externalPlayerId" | "fullName" | "position">>;
   roster: Record<string, Array<{
     externalPlayerId: string;
     position: string;
@@ -113,6 +114,8 @@ export default function DraftPage() {
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
   const expiredDeadline = useRef<string | null>(null);
+  const stateRequest = useRef(0);
+  const appliedStateRequest = useRef(0);
   const [settings, setSettings] = useState({
     draftType: "SNAKE",
     secondsPerPick: 90,
@@ -120,12 +123,15 @@ export default function DraftPage() {
   });
 
   const fetchState = useCallback(async () => {
+    const requestId = ++stateRequest.current;
     try {
       const response = await fetch(`/api/leagues/${leagueId}/draft`, {
         cache: "no-store",
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to load draft");
+      if (requestId < appliedStateRequest.current) return;
+      appliedStateRequest.current = requestId;
       setState(data);
       if (data.draft) {
         setSettings({
@@ -136,7 +142,9 @@ export default function DraftPage() {
       }
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load draft");
+      if (requestId >= appliedStateRequest.current) {
+        setError(err instanceof Error ? err.message : "Unable to load draft");
+      }
     } finally {
       setLoading(false);
     }
@@ -149,7 +157,7 @@ export default function DraftPage() {
   }, [fetchState]);
 
   const fetchPlayers = useCallback(async (page = 1, append = false) => {
-    if (state?.draft?.status !== "IN_PROGRESS" && state?.draft?.status !== "PAUSED") return;
+    if (!state?.draft?.status || state.draft.status === "COMPLETED") return;
     const search = new URLSearchParams({
       q: query,
       position: position === "ALL" ? "" : position,
@@ -210,6 +218,7 @@ export default function DraftPage() {
       await fetchState();
       return data;
     } catch (err) {
+      await fetchState();
       setError(err instanceof Error ? err.message : "Draft action failed");
       return null;
     } finally {
@@ -240,13 +249,15 @@ export default function DraftPage() {
       action: "set-autopick",
       enabled: !myOrderEntry?.autopickEnabled,
     });
+  const changeQueue = (action: "add" | "remove" | "up" | "down", externalPlayerId: string) =>
+    request("PATCH", `/api/leagues/${leagueId}/draft/queue`, { action, externalPlayerId });
 
   const makePick = async () => {
-    if (!selected) return;
+    if (!selected || !state?.draft) return;
     const result = await request(
       "POST",
       `/api/leagues/${leagueId}/draft/picks`,
-      { externalPlayerId: selected.externalPlayerId },
+      { externalPlayerId: selected.externalPlayerId, expectedPick: state.draft.currentPick },
     );
     if (result) {
       setSelected(null);
@@ -283,6 +294,10 @@ export default function DraftPage() {
   }, [state?.draft?.currentPick, allPicks.length]);
 
   const isCommissioner = state?.member?.role === "COMMISSIONER";
+  const draftedIds = useMemo(
+    () => new Set(state?.picks.map((pick) => pick.externalPlayerId)),
+    [state?.picks],
+  );
   const isYourTurn =
     state?.draft?.status === "IN_PROGRESS" &&
     !!state?.callerTeamId &&
@@ -340,7 +355,7 @@ export default function DraftPage() {
 
         {error && <div className="mb-5 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-700">{error}</div>}
 
-        {!state.draft || state.draft.status === "SCHEDULED" ? (
+        {(!state.draft || state.draft.status === "SCHEDULED") && (
           <Lobby
             state={state}
             settings={settings}
@@ -351,10 +366,12 @@ export default function DraftPage() {
             updateSettings={updateSettings}
             draftAction={draftAction}
           />
-        ) : state.draft.status === "COMPLETED" ? (
+        )}
+        {state.draft?.status === "COMPLETED" && (
           <CompletedBoard state={state} />
-        ) : (
-          <div className="space-y-6">
+        )}
+        {state.draft && state.draft.status !== "COMPLETED" && (
+          <div className="mt-6 space-y-6">
             {state.draft.status === "PAUSED" && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">
                 <div className="font-semibold">Draft paused</div>
@@ -362,7 +379,7 @@ export default function DraftPage() {
               </div>
             )}
 
-            <section className="rounded-lg bg-gray-900 p-4 text-white shadow-lg">
+            {state.draft.status !== "SCHEDULED" && <section className="rounded-lg bg-gray-900 p-4 text-white shadow-lg">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
                 <div className="flex flex-wrap items-center gap-4 xl:shrink-0">
                   <div className="w-24 text-center text-4xl font-black tabular-nums text-orange-300">{seconds}s</div>
@@ -380,7 +397,7 @@ export default function DraftPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      disabled={!isYourTurn || !selected || busy || state.draft.status === "PAUSED"}
+                      disabled={!isYourTurn || !selected || draftedIds.has(selected.externalPlayerId) || busy}
                       onClick={makePick}
                       className="rounded bg-orange-600 px-4 py-2 text-sm font-bold hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
@@ -461,7 +478,7 @@ export default function DraftPage() {
                   })}
                 </div>
               </div>
-            </section>
+            </section>}
 
             {settingsOpen && isCommissioner && (
               <div
@@ -528,6 +545,28 @@ export default function DraftPage() {
 
             <div className="grid gap-6 lg:grid-cols-3">
               <section className="space-y-6 lg:col-span-1">
+                {myOrderEntry && (
+                  <div className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
+                    <h2 className="text-lg font-semibold">Your draft queue</h2>
+                    <p className="mb-3 text-sm text-gray-500">
+                      Autopick takes the first available player in your queue, then uses the rankings.
+                    </p>
+                    {state.queue.length === 0 && <p className="text-sm text-gray-500">Add players to set your pick order.</p>}
+                    <ol className="space-y-2">
+                      {state.queue.map((player, index) => (
+                        <li key={player.externalPlayerId} className="flex flex-wrap items-center justify-between gap-1 rounded border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
+                          <span>{index + 1}. {player.fullName} <span className="text-xs text-gray-500">{player.position}</span></span>
+                          <span className="flex gap-2">
+                            <button disabled={busy || index === 0} aria-label={`Move ${player.fullName} up`} onClick={() => void changeQueue("up", player.externalPlayerId)} className="text-orange-600 disabled:opacity-30">&uarr;</button>
+                            <button disabled={busy || index === state.queue.length - 1} aria-label={`Move ${player.fullName} down`} onClick={() => void changeQueue("down", player.externalPlayerId)} className="text-orange-600 disabled:opacity-30">&darr;</button>
+                            <button disabled={busy} aria-label={`Remove ${player.fullName} from queue`} onClick={() => void changeQueue("remove", player.externalPlayerId)} className="text-xs text-orange-600 disabled:opacity-30">Remove</button>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+                {state.draft.status !== "SCHEDULED" && (
                 <div className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
                   <h2 className="mb-3 text-lg font-semibold">Your roster</h2>
                   <div className="space-y-2">
@@ -549,6 +588,7 @@ export default function DraftPage() {
                     })}
                   </div>
                 </div>
+                )}
                 <PlayerDetailPanel player={selected} />
               </section>
 
@@ -560,7 +600,7 @@ export default function DraftPage() {
                     View {lastSeason ?? state.league.season - 1} rankings
                   </Link>
                 </div>
-                <span className="text-xs text-gray-500">{players.filter((player) => !player.drafted).length} shown</span>
+                <span className="text-xs text-gray-500">{players.filter((player) => !draftedIds.has(player.externalPlayerId)).length} shown</span>
               </div>
               <input
                 value={query}
@@ -594,13 +634,16 @@ export default function DraftPage() {
                 </select>
               </label>
               <div className="max-h-[560px] space-y-1 overflow-y-auto">
-                {players.map((player) => (
+                {players.map((player) => {
+                  const drafted = draftedIds.has(player.externalPlayerId);
+                  const queued = state.queue.some((entry) => entry.externalPlayerId === player.externalPlayerId);
+                  return (
                   <div
                     key={player.externalPlayerId}
-                    className={`flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm ${player.drafted ? "cursor-not-allowed opacity-35 line-through" : selected?.externalPlayerId === player.externalPlayerId ? "bg-orange-100 dark:bg-orange-900/40" : "hover:bg-gray-100 dark:hover:bg-gray-700"}`}
+                    className={`flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm ${drafted ? "cursor-not-allowed opacity-35 line-through" : selected?.externalPlayerId === player.externalPlayerId ? "bg-orange-100 dark:bg-orange-900/40" : "hover:bg-gray-100 dark:hover:bg-gray-700"}`}
                   >
                     <button
-                      disabled={player.drafted}
+                      disabled={drafted}
                       onClick={() => setSelected(player)}
                       className="flex min-w-0 flex-1 items-center justify-between text-left"
                     >
@@ -624,6 +667,16 @@ export default function DraftPage() {
                       </span>
                       <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-700">{player.position}</span>
                     </button>
+                    {myOrderEntry && !drafted && (
+                      <button
+                        disabled={busy || queued}
+                        aria-label={`Add ${player.fullName} to queue`}
+                        onClick={() => void changeQueue("add", player.externalPlayerId)}
+                        className="ml-3 shrink-0 text-xs text-orange-600 hover:text-orange-500 disabled:text-gray-500"
+                      >
+                        {queued ? "Queued" : "+ Queue"}
+                      </button>
+                    )}
                     <Link
                       href={`/players/${player.externalPlayerId}`}
                       aria-label={`View ${player.fullName} profile`}
@@ -632,7 +685,8 @@ export default function DraftPage() {
                       Profile
                     </Link>
                   </div>
-                ))}
+                  );
+                })}
               </div>
               {players.length < playerTotal && (
                 <button

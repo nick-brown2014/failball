@@ -63,4 +63,31 @@ describe("draft roster and autopick helpers", () => {
   it("falls back to the empty pool", () => {
     expect(chooseAutopick([], [], settings)).toBeUndefined();
   });
+
+  it("uses the first eligible queued player before the projected ranks", () => {
+    const rb = player("rb", "Running Back", Position.RB);
+    const qb = player("qb", "Quarterback", Position.QB);
+    expect(chooseAutopick(
+      [rb, qb, player("flex", "Invalid position", Position.FLEX)], [], settings,
+      ["unavailable", "flex", "qb", "rb"], ["rb", "qb"],
+    )).toBe(qb);
+  });
+
+  it("takes the highest-ranked eligible player when no queued player is available", () => {
+    const wr = player("wr", "Receiver", Position.WR);
+    const qb = player("qb", "Quarterback", Position.QB);
+    expect(chooseAutopick([qb, wr], [], settings, ["gone"], ["gone", "wr", "qb"])).toBe(wr);
+    expect(chooseAutopick([qb, wr], [{ position: Position.QB, slotType: SlotType.STARTER }], {
+      ...settings, rosterSize: 1,
+    }, ["wr"])).toBeUndefined();
+  });
+
+  it("does not fill an extra FLEX starter at the expense of another natural position", () => {
+    const roster = [
+      { position: Position.RB, slotType: SlotType.STARTER },
+      { position: Position.RB, slotType: SlotType.STARTER },
+    ];
+    expect(chooseRosterSlot(Position.RB, settings, roster)).toBe(SlotType.BENCH);
+    expect(chooseRosterSlot(Position.WR, settings, roster)).toBe(SlotType.STARTER);
+  });
 });

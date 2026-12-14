@@ -1,15 +1,16 @@
 import {
   AcquisitionType,
   DraftStatus,
-  DraftType,
   Position,
   SlotType,
   TransactionStatus,
   TransactionType,
   type Player,
+  type Prisma,
   type RosterSlot,
 } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { getProjectedScores } from "@/lib/projections/service";
 import { resolveDraftOrder } from "./order";
 
 export const DRAFT_POSITION_ORDER: Position[] = [
@@ -92,12 +93,13 @@ export function chooseRosterSlot(
   }
 
   if (FLEX_POSITIONS.includes(position)) {
-    const flexCount = roster.filter(
-      (slot) =>
-        slot.slotType === SlotType.STARTER &&
-        FLEX_POSITIONS.includes(slot.position),
-    ).length;
-    if (flexCount < settings.rbSlots + settings.wrSlots + settings.teSlots + settings.flexSlots) {
+    const flexUsed = FLEX_POSITIONS.reduce((count, candidate) => {
+      const starters = roster.filter(
+        (slot) => slot.slotType === SlotType.STARTER && slot.position === candidate,
+      ).length;
+      return count + Math.max(0, starters - settings[STARTER_FIELDS[candidate]]);
+    }, 0);
+    if (flexUsed < settings.flexSlots) {
       return SlotType.STARTER;
     }
   }
@@ -112,21 +114,23 @@ function starterNeed(position: Position, settings: DraftSettings, roster: Array<
   return starters < settings[STARTER_FIELDS[position]];
 }
 
-function flexNeed(settings: DraftSettings, roster: Array<{ position: Position; slotType: SlotType }>) {
-  const skillStarters = roster.filter(
-    (slot) =>
-      slot.slotType === SlotType.STARTER &&
-      FLEX_POSITIONS.includes(slot.position),
-  ).length;
-  return skillStarters < settings.rbSlots + settings.wrSlots + settings.teSlots + settings.flexSlots;
-}
+type DraftCandidate = Pick<Player, "externalPlayerId" | "fullName" | "position">;
 
-export function chooseAutopick(
-  players: Array<Pick<Player, "externalPlayerId" | "fullName" | "position">>,
+export function chooseAutopick<T extends DraftCandidate>(
+  players: T[],
   roster: Array<{ position: Position; slotType: SlotType }>,
   settings: DraftSettings,
+  queue: string[] = [],
+  rankings: string[] = [],
 ) {
-  const available = [...players].sort(compareDraftPlayers);
+  if (roster.length >= settings.rosterSize) return undefined;
+  const available = players.filter((player) => isDraftPosition(player.position));
+  const byId = new Map(available.map((player) => [player.externalPlayerId, player]));
+  for (const id of [...queue, ...rankings]) {
+    const player = byId.get(id);
+    if (player) return player;
+  }
+  available.sort(compareDraftPlayers);
   const positionPick = (predicate: (position: Position) => boolean) =>
     available.find(
       (player) => player.position && predicate(player.position),
@@ -139,48 +143,76 @@ export function chooseAutopick(
     if (player) return player;
   }
 
-  if (flexNeed(settings, roster)) {
-    const player = positionPick((candidate) =>
-      FLEX_POSITIONS.includes(candidate),
-    );
-    if (player) return player;
-  }
+  const flexPlayer = positionPick(
+    (candidate) =>
+      FLEX_POSITIONS.includes(candidate) &&
+      chooseRosterSlot(candidate, settings, roster) === SlotType.STARTER,
+  );
+  if (flexPlayer) return flexPlayer;
 
   return available[0];
 }
 
-function nextDeadline(secondsPerPick: number) {
-  return new Date(Date.now() + secondsPerPick * 1000);
+function isDraftPosition(position: Position | null): position is Position {
+  return position !== null && DRAFT_POSITION_ORDER.includes(position);
 }
 
-type PickOptions = {
+export async function lockDraft(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT "id" FROM "drafts" WHERE "id" = ${id} FOR UPDATE`;
+}
+
+const draftPlayerSelect = {
+  externalPlayerId: true,
+  fullName: true,
+  position: true,
+  nflTeam: true,
+  active: true,
+} as const;
+
+type ManualPick = {
   draftId: string;
   externalPlayerId: string;
   expectedPick: number;
-  autopick?: boolean;
+  teamId: string;
 };
 
-export async function makeDraftPick({
-  draftId,
-  externalPlayerId,
-  expectedPick,
-  autopick = false,
-}: PickOptions): Promise<DraftPickResult> {
+export async function makeDraftPick({ draftId, ...pick }: ManualPick): Promise<DraftPickResult> {
+  const result = await commitDraftPick(draftId, { manual: pick });
+  if (!result) throw new DraftServiceError("Draft is not in progress", "DRAFT_NOT_IN_PROGRESS");
+  return result;
+}
+
+async function commitDraftPick(
+  draftId: string,
+  attempt: {
+    manual?: Omit<ManualPick, "draftId">;
+    rankings?: (tx: Prisma.TransactionClient, league: { id: string; season: number; settings: DraftSettings }) => Promise<string[]>;
+  },
+): Promise<DraftPickResult | null> {
   return prisma.$transaction(async (tx) => {
+    await lockDraft(tx, draftId);
+    const now = new Date();
+    const { manual } = attempt;
+    const autopick = !manual;
     const draft = await tx.draft.findUnique({
       where: { id: draftId },
       include: {
-        league: { include: { settings: true, teams: true } },
+        league: { include: { settings: true } },
         draftOrder: { orderBy: { position: "asc" } },
       },
     });
     if (!draft || draft.status !== DraftStatus.IN_PROGRESS) {
-      throw new DraftServiceError("Draft is not in progress", "DRAFT_NOT_IN_PROGRESS");
+      return null;
     }
-    if (draft.currentPick !== expectedPick) {
+    if (manual && draft.currentPick !== manual.expectedPick) {
       throw new DraftServiceError("The draft clock has moved", "STALE_PICK");
     }
 
+    const settings = draft.league.settings;
+    if (!draft.draftOrder.length || !settings) {
+      if (autopick) return null;
+      throw new DraftServiceError("Draft order is incomplete", "INVALID_DRAFT_ORDER");
+    }
     const resolution = resolveDraftOrder(
       draft.currentPick,
       draft.draftOrder.length,
@@ -189,40 +221,67 @@ export async function makeDraftPick({
     const order = draft.draftOrder.find(
       (entry) => entry.position === resolution.orderPosition,
     );
-    if (!order || !draft.league.settings) {
+    if (!order) {
+      if (autopick) return null;
       throw new DraftServiceError("Draft order is incomplete", "INVALID_DRAFT_ORDER");
     }
 
-    const player = await tx.player.findUnique({
-      where: { externalPlayerId },
-      select: {
-        externalPlayerId: true,
-        fullName: true,
-        position: true,
-        nflTeam: true,
-        active: true,
-      },
-    });
-    if (!player || !player.position || !player.active) {
-      throw new DraftServiceError("Player is not draftable", "PLAYER_NOT_DRAFTABLE");
+    const expired = draft.pickDeadline && draft.pickDeadline <= now;
+    if (manual) {
+      if (order.teamId !== manual.teamId) {
+        throw new DraftServiceError("It is not your turn", "NOT_ON_CLOCK");
+      }
+      if (expired) {
+        throw new DraftServiceError("The draft clock has expired", "STALE_PICK");
+      }
+    } else if (!expired && !order.autopickEnabled) {
+      return null;
     }
 
-    const alreadyPicked = await tx.draftPick.findUnique({
-      where: { draftId_externalPlayerId: { draftId, externalPlayerId } },
-    });
-    if (alreadyPicked) {
-      throw new DraftServiceError("Player has already been drafted", "PLAYER_ALREADY_DRAFTED");
-    }
-
-    const roster = await tx.rosterSlot.findMany({
-      where: { teamId: order.teamId },
-      select: { position: true, slotType: true },
-    });
-    if (roster.length >= draft.league.settings.rosterSize) {
+    const [rosters, picks] = await Promise.all([
+      tx.rosterSlot.findMany({
+        where: { team: { leagueId: draft.leagueId } },
+        select: { teamId: true, externalPlayerId: true, position: true, slotType: true },
+      }),
+      tx.draftPick.findMany({ where: { draftId }, select: { externalPlayerId: true } }),
+    ]);
+    const roster = rosters.filter((slot) => slot.teamId === order.teamId);
+    if (roster.length >= settings.rosterSize) {
+      if (autopick) return null;
       throw new DraftServiceError("That roster is full", "ROSTER_FULL");
     }
 
-    const slotType = chooseRosterSlot(player.position, draft.league.settings, roster);
+    const unavailableIds = new Set([...picks, ...rosters].map((entry) => entry.externalPlayerId));
+    let player;
+    if (manual) {
+      if (unavailableIds.has(manual.externalPlayerId)) {
+        throw new DraftServiceError("Player is no longer available", "PLAYER_ALREADY_DRAFTED");
+      }
+      player = await tx.player.findUnique({
+        where: { externalPlayerId: manual.externalPlayerId },
+        select: draftPlayerSelect,
+      });
+    } else {
+      const [queue, available] = await Promise.all([
+        tx.draftQueueEntry.findMany({ where: { draftId, teamId: order.teamId }, orderBy: { position: "asc" } }),
+        tx.player.findMany({
+          where: { active: true, position: { in: DRAFT_POSITION_ORDER }, externalPlayerId: { notIn: [...unavailableIds] } },
+          select: draftPlayerSelect,
+        }),
+      ]);
+      const queuedIds = queue.map((entry) => entry.externalPlayerId);
+      player = chooseAutopick(available, roster, settings, queuedIds);
+      if (player && !queuedIds.includes(player.externalPlayerId)) {
+        const rankings = await attempt.rankings?.(tx, { ...draft.league, settings });
+        player = chooseAutopick(available, roster, settings, queuedIds, rankings);
+      }
+    }
+    if (!player || !isDraftPosition(player.position) || !player.active) {
+      if (autopick) return null;
+      throw new DraftServiceError("Player is not draftable", "PLAYER_NOT_DRAFTABLE");
+    }
+    const { externalPlayerId } = player;
+    const slotType = chooseRosterSlot(player.position, settings, roster);
     const totalPicks = draft.draftOrder.length * draft.totalRounds;
     const isLastPick = draft.currentPick >= totalPicks;
     const next = isLastPick
@@ -232,26 +291,21 @@ export async function makeDraftPick({
           draft.draftOrder.length,
           draft.draftType,
         );
-    const deadline = isLastPick ? null : nextDeadline(draft.secondsPerPick);
+    const deadline = isLastPick ? null : new Date(
+      (autopick && expired ? draft.pickDeadline!.getTime() : now.getTime()) +
+      draft.secondsPerPick * 1000,
+    );
 
-    const advanced = await tx.draft.updateMany({
-      where: {
-        id: draftId,
-        status: DraftStatus.IN_PROGRESS,
-        currentPick: expectedPick,
-      },
+    await tx.draft.update({
+      where: { id: draftId },
       data: {
         status: isLastPick ? DraftStatus.COMPLETED : DraftStatus.IN_PROGRESS,
         currentPick: isLastPick ? draft.currentPick : draft.currentPick + 1,
         currentRound: isLastPick ? resolution.round : next!.round,
         pickDeadline: deadline,
-        completedAt: isLastPick ? new Date() : null,
+        completedAt: isLastPick ? now : null,
       },
     });
-    if (advanced.count !== 1) {
-      throw new DraftServiceError("The draft clock has moved", "STALE_PICK");
-    }
-
     await tx.draftPick.create({
       data: {
         draftId,
@@ -271,6 +325,7 @@ export async function makeDraftPick({
         acquiredVia: AcquisitionType.DRAFT,
       },
     });
+    await tx.draftQueueEntry.deleteMany({ where: { draftId, externalPlayerId } });
     await tx.transaction.create({
       data: {
         leagueId: draft.leagueId,
@@ -304,7 +359,7 @@ export async function makeDraftPick({
       pickDeadline: deadline,
       autopick,
     };
-  });
+  }, { timeout: 15_000 });
 }
 
 export class DraftServiceError extends Error {
@@ -318,83 +373,22 @@ export class DraftServiceError extends Error {
 }
 
 const MAX_AUTOPICKS_PER_SETTLEMENT = 25;
-const AUTOPICK_CANDIDATES_PER_POSITION = 5;
-
 export async function settleExpiredDraftPicks(draftId: string) {
   const results: DraftPickResult[] = [];
-  // Bound one request's work; a later poll can settle any remaining expired picks.
+  let ranks: string[] | undefined;
+  const rankings: NonNullable<Parameters<typeof commitDraftPick>[1]["rankings"]> =
+    async (tx, { id, season, settings }) => {
+      ranks ??= (await getProjectedScores({ leagueId: id, season, leagueSettings: settings, prismaClient: tx }))
+        .filter((player) => player.totalPoints !== null)
+        .map((player) => player.externalPlayerId);
+      return ranks;
+    };
+
   for (let attempt = 0; attempt < MAX_AUTOPICKS_PER_SETTLEMENT; attempt += 1) {
-    const draft = await prisma.draft.findUnique({
-      where: { id: draftId },
-      include: {
-        league: { include: { settings: true } },
-        draftOrder: { orderBy: { position: "asc" } },
-        picks: { select: { externalPlayerId: true } },
-      },
-    });
-    if (!draft || draft.status !== DraftStatus.IN_PROGRESS || draft.draftOrder.length === 0) {
-      return results;
-    }
-
-    const resolution = resolveDraftOrder(
-      draft.currentPick,
-      draft.draftOrder.length,
-      draft.draftType,
-    );
-    const order = draft.draftOrder.find(
-      (entry) => entry.position === resolution.orderPosition,
-    );
-    if (!order || !draft.league.settings) return results;
-
-    // A pick settles when its clock expired, or immediately when the on-clock
-    // team has opted into autopick.
-    const expired =
-      draft.pickDeadline != null && draft.pickDeadline.getTime() <= Date.now();
-    if (!expired && !order.autopickEnabled) return results;
-
-    const draftedIds = draft.picks.map((pick) => pick.externalPlayerId);
-    const availableByPosition = await Promise.all(
-      DRAFT_POSITION_ORDER.map((position) =>
-        prisma.player.findMany({
-          where: {
-            active: true,
-            position,
-            externalPlayerId: { notIn: draftedIds },
-          },
-          orderBy: [{ fullName: "asc" }, { externalPlayerId: "asc" }],
-          take: AUTOPICK_CANDIDATES_PER_POSITION,
-          select: { externalPlayerId: true, fullName: true, position: true },
-        }),
-      ),
-    );
-    const available = availableByPosition.flat();
-
-    const roster = await prisma.rosterSlot.findMany({
-      where: { teamId: order.teamId },
-      select: { position: true, slotType: true },
-    });
-    const player = chooseAutopick(available, roster, draft.league.settings);
-    if (!player) return results;
-
-    try {
-      results.push(
-        await makeDraftPick({
-          draftId,
-          externalPlayerId: player.externalPlayerId,
-          expectedPick: draft.currentPick,
-          autopick: true,
-        }),
-      );
-    } catch (error) {
-      if (error instanceof DraftServiceError && error.code === "STALE_PICK") {
-        continue;
-      }
-      console.error("Unable to settle expired draft pick", {
-        draftId,
-        error: error instanceof DraftServiceError ? error.code : "INTERNAL_ERROR",
-      });
-      return results;
-    }
+    const result = await commitDraftPick(draftId, { rankings });
+    if (!result) break;
+    results.push(result);
+    if (result.status === DraftStatus.COMPLETED) break;
   }
   return results;
 }
