@@ -291,6 +291,7 @@ model Team {
   lineupSnapshots LineupSnapshot[]
   draftPicks    DraftPick[]
   draftOrder    DraftOrder[]
+  draftQueue    DraftQueueEntry[]
   homeMatchups  Matchup[]      @relation("HomeTeam")
   awayMatchups  Matchup[]      @relation("AwayTeam")
   proposedTrades Trade[]       @relation("ProposingTeam")
@@ -405,7 +406,9 @@ model Draft {
   league     League       @relation(fields: [leagueId], references: [id], onDelete: Cascade)
   draftOrder DraftOrder[]
   picks      DraftPick[]
+  queue      DraftQueueEntry[]
 
+  @@index([status, pickDeadline])
   @@map("drafts")
 }
 
@@ -440,6 +443,22 @@ model DraftPick {
   @@unique([draftId, pickNumber])
   @@unique([draftId, externalPlayerId])
   @@map("draft_picks")
+}
+
+model DraftQueueEntry {
+  draftId          String
+  teamId           String
+  externalPlayerId String
+  position         Int
+
+  draft  Draft  @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [externalPlayerId], references: [externalPlayerId], onDelete: Cascade)
+
+  @@id([draftId, teamId, externalPlayerId])
+  @@unique([draftId, teamId, position])
+  @@index([draftId, externalPlayerId])
+  @@map("draft_queue_entries")
 }
 
 // ============================================
@@ -618,6 +637,8 @@ model Player {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  draftQueue DraftQueueEntry[]
 
   @@index([nflTeam])
   @@map("players")
