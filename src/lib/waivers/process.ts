@@ -22,8 +22,10 @@ import {
 } from "@/lib/roster/mutate";
 import { notifyWaiverResults } from "@/lib/email/notifications";
 import { getAppUrl } from "@/lib/email/send";
+import { getPlayer } from "@/lib/players";
 import { sortStandings } from "@/lib/schedule/standings";
 import { logTransaction } from "@/lib/transactions/log";
+import { acquisitionEligibility, lockLeagueAcquisitions } from "./policy";
 
 type WaiverDb = PrismaClient | Prisma.TransactionClient;
 
@@ -32,6 +34,7 @@ export interface ProcessWaiversArgs {
   week: number;
   season: number;
   appUrl?: string;
+  resetWeeklyPriority?: boolean;
 }
 
 export interface WaiverClaimOutcome {
@@ -112,11 +115,13 @@ export async function processWaivers(
 
 async function resolveWaivers(
   tx: Prisma.TransactionClient,
-  { leagueId, week, season }: ProcessWaiversArgs,
+  { leagueId, week, season, resetWeeklyPriority }: ProcessWaiversArgs,
 ): Promise<WaiverProcessSummary> {
+  await lockLeagueAcquisitions(tx, leagueId);
+  const now = new Date();
   const settings = await tx.leagueSettings.findUnique({
     where: { leagueId },
-    select: { waiverType: true },
+    select: { waiverType: true, waiverProcessDay: true },
   });
   const waiverType = settings?.waiverType ?? WaiverType.ROLLING;
 
@@ -138,7 +143,7 @@ async function resolveWaivers(
   const teamById = new Map(teams.map((team) => [team.id, team]));
 
   const claims = (await tx.waiverClaim.findMany({
-    where: { leagueId, week, status: WaiverStatus.PENDING },
+    where: { leagueId, week: { lte: week }, status: WaiverStatus.PENDING },
     select: {
       id: true,
       teamId: true,
@@ -180,14 +185,17 @@ async function resolveWaivers(
       outcome.reason = reason;
     };
 
-    const taken = await tx.rosterSlot.findFirst({
-      where: { externalPlayerId: claim.externalPlayerId, team: { leagueId } },
-      select: { teamId: true },
+    const player = await getPlayer(claim.externalPlayerId);
+    const eligibility = await acquisitionEligibility(tx, {
+      leagueId, season, processDay: settings?.waiverProcessDay ?? 3, now, resolving: true,
+      players: new Map([[claim.externalPlayerId, player ?? { nflTeam: null }]]),
     });
+    const state = eligibility.get(claim.externalPlayerId)!;
+    if (state.claimsOpen) continue;
 
-    if (taken) {
+    if (state.ownerTeamId) {
       fail(
-        taken.teamId === claim.teamId
+        state.ownerTeamId === claim.teamId
           ? "Player is already on your roster"
           : "Player was claimed by another team",
       );
@@ -261,7 +269,7 @@ async function resolveWaivers(
 
     await tx.waiverClaim.update({
       where: { id: claim.id },
-      data: { status: outcome.status, processedAt: new Date() },
+      data: { status: outcome.status, processedAt: now, failureReason: outcome.reason },
     });
     results.push(outcome);
   }
@@ -277,6 +285,7 @@ async function resolveWaivers(
     leagueId,
     season,
     waiverType,
+    resetWeeklyPriority: resetWeeklyPriority ?? (claims.length === 0 || results.length > 0),
     teams,
     winners,
   });
@@ -307,6 +316,7 @@ async function resolveWaivers(
  */
 export function sortClaims<
   T extends {
+    id: string;
     priority: number;
     faabBid: Prisma.Decimal | null;
     createdAt: Date;
@@ -322,7 +332,7 @@ export function sortClaims<
     if (priority !== 0) return priority;
     const claimPriority = a.priority - b.priority;
     if (claimPriority !== 0) return claimPriority;
-    return a.createdAt.getTime() - b.createdAt.getTime();
+    return a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id);
   });
 }
 
@@ -343,12 +353,14 @@ async function applyPriorityOrder(
     leagueId,
     season,
     waiverType,
+    resetWeeklyPriority,
     teams,
     winners,
   }: {
     leagueId: string;
     season: number;
     waiverType: WaiverType;
+    resetWeeklyPriority: boolean;
     teams: TeamPriorityInput[];
     winners: string[];
   },
@@ -361,7 +373,7 @@ async function applyPriorityOrder(
       .map((team) => team.id)
       .filter((teamId) => !winners.includes(teamId));
     orderedTeamIds = [...untouched, ...winners];
-  } else if (waiverType === WaiverType.RESET_WEEKLY) {
+  } else if (waiverType === WaiverType.RESET_WEEKLY && resetWeeklyPriority) {
     orderedTeamIds = await standingsPriorityOrder(tx, { leagueId, season, teams });
   }
 

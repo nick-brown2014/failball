@@ -130,6 +130,8 @@ function fakeTx({
   const transactions: Array<Record<string, unknown>> = [];
 
   const tx = {
+    $queryRaw: vi.fn(async () => []),
+    game: { findMany: vi.fn(async () => []) },
     leagueSettings: {
       findUnique: vi.fn(async () => ({ waiverType, rosterSize, benchSize })),
     },
@@ -181,6 +183,9 @@ function fakeTx({
       ),
     },
     rosterSlot: {
+      findMany: vi.fn(async ({ where }: { where: { externalPlayerId: { in: string[] } } }) =>
+        roster.filter((slot) => where.externalPlayerId.in.includes(slot.externalPlayerId)),
+      ),
       findFirst: vi.fn(async ({ where }: { where: { externalPlayerId: string } }) =>
         roster.find((slot) => slot.externalPlayerId === where.externalPlayerId) ?? null,
       ),
@@ -243,6 +248,7 @@ function fakeTx({
       ),
     },
     transaction: {
+      findMany: vi.fn(async () => []),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         transactions.push(data);
         return data;
@@ -303,6 +309,21 @@ describe("sortClaims", () => {
 });
 
 describe("processWaivers", () => {
+  it("does not drop a starter when the replacement would exceed bench capacity", async () => {
+    const starter = { ...rosterSlot("a", "starter"), slotType: SlotType.STARTER };
+    const fake = fakeTx({
+      teams: [team("a", 1)],
+      claims: [claim("c1", "a", "p1", { dropPlayerId: "starter" })],
+      roster: [starter, rosterSlot("a", "bench")],
+      waiverType: WaiverType.ROLLING,
+      benchSize: 1,
+    });
+    const summary = await processWaivers(asTx(fake.tx), { leagueId, week: 1, season: 2025 });
+    expect(summary.results[0]).toMatchObject({ status: WaiverStatus.FAILED, reason: "Bench is full" });
+    expect(fake.roster).toContain(starter);
+    expect(fake.transactions).toHaveLength(0);
+  });
+
   it("sends result notifications after the transaction commits", async () => {
     const fake = fakeTx({
       teams: [team("a", 1)],

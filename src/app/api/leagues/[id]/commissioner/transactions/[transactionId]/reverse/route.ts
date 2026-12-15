@@ -18,6 +18,7 @@ import { logTransaction } from "@/lib/transactions/log";
 import { getPlayer, toRosterablePosition } from "@/lib/players";
 import { VETO_VOTE_PLAYER_ID } from "@/lib/trades/logic";
 import prisma from "@/lib/prisma";
+import { lockLeagueAcquisitions } from "@/lib/waivers/policy";
 
 class ReverseError extends Error {
   constructor(
@@ -40,6 +41,7 @@ export async function POST(
     if ("response" in commissioner) return commissioner.response;
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockLeagueAcquisitions(tx, id);
       const transaction = await tx.transaction.findFirst({
         where: { id: transactionId, leagueId: id },
       });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { formatWaiverClear, waiverAvailabilityLabel, type WaiverAvailability } from "@/lib/waivers/display";
 
 interface Player {
   externalPlayerId: string;
@@ -11,6 +12,8 @@ interface Player {
   nflTeam: string | null;
   injuryStatus: string | null;
 }
+
+type WaiverPlayer = Player & { eligibility: WaiverAvailability };
 
 interface Claim {
   id: string;
@@ -26,6 +29,8 @@ interface Claim {
   week: number;
   createdAt: string;
   processedAt: string | null;
+  failureReason: string | null;
+  eligibility?: WaiverAvailability;
 }
 
 interface WaiverPayload {
@@ -33,6 +38,9 @@ interface WaiverPayload {
   week: number;
   season: number;
   waiverType: "ROLLING" | "FAAB" | "RESET_WEEKLY";
+  nextClear: string;
+  timeZone: string;
+  priorityOrder: Array<{ id: string; name: string; waiverPriority: number }>;
   role: string;
   team: {
     id: string;
@@ -64,10 +72,10 @@ export default function WaiversPage() {
 
   const [data, setData] = useState<WaiverPayload | null>(null);
   const [roster, setRoster] = useState<RosterSlot[]>([]);
-  const [players, setPlayers] = useState<Player[]>([]);
+  const [players, setPlayers] = useState<WaiverPlayer[]>([]);
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState("");
-  const [selected, setSelected] = useState<Player | null>(null);
+  const [selected, setSelected] = useState<WaiverPlayer | null>(null);
   const [bid, setBid] = useState("0");
   const [dropId, setDropId] = useState("");
   const [claimPriority, setClaimPriority] = useState("");
@@ -125,7 +133,7 @@ export default function WaiversPage() {
   const loadPlayers = useCallback(async () => {
     setSearching(true);
     try {
-      const search = new URLSearchParams({ page: "1", limit: "25" });
+      const search = new URLSearchParams({ page: "1", limit: "25", onWaivers: "1" });
       if (query.trim()) search.set("q", query.trim());
       if (position) search.set("position", position);
       const response = await fetch(
@@ -134,13 +142,17 @@ export default function WaiversPage() {
       );
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Unable to search players");
-      setPlayers(payload.players as Player[]);
+      setPlayers(payload.players as WaiverPlayer[]);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Unable to search players");
     } finally {
       setSearching(false);
     }
   }, [leagueId, position, query]);
+
+  useEffect(() => {
+    setQuery(new URLSearchParams(window.location.search).get("q") ?? "");
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadPlayers(), 250);
@@ -193,6 +205,7 @@ export default function WaiversPage() {
       );
       const next = await loadWaivers();
       if (next.team) await loadRoster(next.team.id);
+      await loadPlayers();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Unable to process waivers");
     } finally {
@@ -249,6 +262,7 @@ export default function WaiversPage() {
   const otherPending = data.pendingClaims.filter(
     (claim) => claim.teamId !== data.team?.id,
   );
+  const nextPriority = Math.max(0, ...myPending.map((claim) => claim.priority)) + 1;
 
   return (
     <div className="font-sans min-h-screen w-full">
@@ -264,6 +278,9 @@ export default function WaiversPage() {
             <h1 className="text-3xl font-bold">Waiver Wire</h1>
             <p className="text-gray-600 dark:text-gray-400">
               Week {data.week} &bull; {data.waiverType.replace("_", " ")} waivers
+            </p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Next scheduled clear: {formatWaiverClear(data.nextClear, data.timeZone)}
             </p>
           </div>
           {data.team && (
@@ -295,17 +312,32 @@ export default function WaiversPage() {
         {data.role === "COMMISSIONER" && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 shadow-lg dark:bg-gray-800">
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Waivers process automatically on the league&apos;s configured waiver day.
+              Only claims whose deadline has passed can be processed.
             </p>
             <button
               onClick={() => void processWaiversNow()}
               disabled={busy}
               className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
             >
-              {busy ? "Working..." : "Process waivers now"}
+              {busy ? "Working..." : "Process eligible waivers"}
             </button>
           </div>
         )}
+
+        <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <h2 className="mb-2 text-xl font-semibold">Claim ordering</h2>
+          <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+            {data.waiverType === "FAAB"
+              ? "Highest FAAB bid wins. Ties go to the team with higher waiver priority."
+              : "Teams with higher waiver priority (lower number) go first."}
+            {" Then lower claim order comes first, followed by earlier submission."}
+          </p>
+          <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {data.priorityOrder.map((team) => (
+              <li key={team.id}>#{team.waiverPriority} {team.name}</li>
+            ))}
+          </ol>
+        </section>
 
         <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
           <h2 className="mb-4 text-xl font-semibold">Submit a Claim</h2>
@@ -319,7 +351,7 @@ export default function WaiversPage() {
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search available players"
+                  placeholder="Search players on waivers"
                   className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
                 />
                 <select
@@ -350,6 +382,9 @@ export default function WaiversPage() {
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {player.position} &bull; {player.nflTeam || "FA"}
                         {player.injuryStatus ? ` \u2022 ${player.injuryStatus}` : ""}
+                      </p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        {waiverAvailabilityLabel(player.eligibility, data.timeZone)}
                       </p>
                     </div>
                     <button
@@ -389,7 +424,7 @@ export default function WaiversPage() {
                           className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
                         />
                       </label>
-                    ) : (
+                    ) : null}
                       <label className="text-sm">
                         Claim order (lower runs first)
                         <input
@@ -398,11 +433,10 @@ export default function WaiversPage() {
                           step="1"
                           value={claimPriority}
                           onChange={(event) => setClaimPriority(event.target.value)}
-                          placeholder={String(myPending.length + 1)}
+                          placeholder={String(nextPriority)}
                           className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
                         />
                       </label>
-                    )}
                     <label className="text-sm md:col-span-2">
                       Drop player (optional)
                       <select
@@ -461,12 +495,17 @@ export default function WaiversPage() {
                     <p className="text-sm text-gray-500 dark:text-gray-400">
                       Week {claim.week} &bull;{" "}
                       {data.waiverType === "FAAB"
-                        ? `Bid $${(claim.faabBid ?? 0).toFixed(2)}`
+                        ? `Bid $${(claim.faabBid ?? 0).toFixed(2)} · Order #${claim.priority}`
                         : `Order #${claim.priority}`}
                       {claim.dropPlayer
                         ? ` \u2022 dropping ${claim.dropPlayer.fullName}`
                         : ""}
                     </p>
+                    {claim.eligibility?.reason && (
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        {waiverAvailabilityLabel(claim.eligibility, data.timeZone)}
+                      </p>
+                    )}
                   </div>
                   <button
                     onClick={() => void cancelClaim(claim.id)}
@@ -492,7 +531,7 @@ export default function WaiversPage() {
                   <span className="font-medium">{claim.teamName}</span> &rarr;{" "}
                   {claim.player?.fullName ?? claim.externalPlayerId}
                   {data.waiverType === "FAAB"
-                    ? ` ($${(claim.faabBid ?? 0).toFixed(2)})`
+                    ? ` ($${(claim.faabBid ?? 0).toFixed(2)} · #${claim.priority})`
                     : ` (#${claim.priority})`}
                 </li>
               ))}
@@ -523,6 +562,11 @@ export default function WaiversPage() {
                         ? ` \u2022 $${claim.faabBid.toFixed(2)}`
                         : ""}
                     </p>
+                    {claim.status === "FAILED" && (
+                      <p className="text-sm text-red-700 dark:text-red-300">
+                        {claim.failureReason ?? "No reason was recorded for this claim."}
+                      </p>
+                    )}
                   </div>
                   <span
                     className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[claim.status]}`}

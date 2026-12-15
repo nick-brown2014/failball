@@ -1,10 +1,9 @@
 /**
  * Scheduled waiver processing.
  *
- * `POST /api/sync/waivers` (cron secret) resolves pending waiver claims for every
- * active league whose `LeagueSettings.waiverProcessDay` matches today's day of
- * week (0 = Sunday, matching `Date#getUTCDay`). Pass `?leagueId=` to process one
- * league, or `?force=1` to ignore the configured day.
+ * `POST /api/sync/waivers` (cron secret) resolves eligible waiver claims. Leagues
+ * with pending claims are retried on later days if their normal run was missed.
+ * Pass `?leagueId=` to process one league, or `?force=1` to run all leagues.
  *
  * Vercel Cron issues GET, so both verbs are handled.
  */
@@ -15,6 +14,8 @@ import { getAppUrl } from "@/lib/email/send";
 import prisma from "@/lib/prisma";
 import { currentWeek } from "@/lib/schedule/currentWeek";
 import { processWaivers, type WaiverProcessSummary } from "@/lib/waivers/process";
+import { WAIVER_CLEAR_HOUR } from "@/lib/waivers/policy";
+import { WaiverStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -28,7 +29,8 @@ async function handle(request: NextRequest) {
   const force = ["1", "true"].includes(
     (searchParams.get("force") ?? "").toLowerCase(),
   );
-  const today = new Date().getUTCDay();
+  const now = new Date();
+  const today = now.getUTCDay();
 
   try {
     const leagues = await prisma.league.findMany({
@@ -40,6 +42,7 @@ async function handle(request: NextRequest) {
         id: true,
         season: true,
         settings: { select: { waiverProcessDay: true } },
+        waiverClaims: { where: { status: WaiverStatus.PENDING }, select: { id: true }, take: 1 },
       },
     });
 
@@ -48,7 +51,8 @@ async function handle(request: NextRequest) {
 
     for (const league of leagues) {
       const processDay = league.settings?.waiverProcessDay;
-      if (!force && !leagueId && processDay !== today) {
+      const scheduled = processDay === today && now.getUTCHours() >= WAIVER_CLEAR_HOUR;
+      if (!force && !leagueId && !scheduled && league.waiverClaims.length === 0) {
         skipped.push({ leagueId: league.id, reason: "Not this league's waiver day" });
         continue;
       }
@@ -59,6 +63,7 @@ async function handle(request: NextRequest) {
           leagueId: league.id,
           week,
           season: league.season,
+          resetWeeklyPriority: scheduled || force || !!leagueId,
           appUrl: getAppUrl(request),
         }),
       );

@@ -10,7 +10,7 @@ export interface LockGame {
 
 export function nflTeamForPlayer(
   externalPlayerId: string,
-  playerMap: Map<string, Pick<FailballPlayer, "nflTeam">>,
+  playerMap: ReadonlyMap<string, Pick<FailballPlayer, "nflTeam">>,
 ): string | null {
   const unitMatch = /^(?:ST|DEF):(.+)$/i.exec(externalPlayerId);
   return unitMatch?.[1]?.toUpperCase() ?? playerMap.get(externalPlayerId)?.nflTeam?.toUpperCase() ?? null;

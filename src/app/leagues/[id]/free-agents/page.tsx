@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { waiverAvailabilityLabel, type WaiverAvailability } from "@/lib/waivers/display";
 
 interface Player {
   externalPlayerId: string;
@@ -10,6 +11,7 @@ interface Player {
   position: string;
   nflTeam: string | null;
   injuryStatus: string | null;
+  eligibility?: WaiverAvailability;
 }
 
 interface RosterSlot {
@@ -46,6 +48,7 @@ export default function FreeAgentsPage() {
   const params = useParams<{ id: string }>();
   const leagueId = params.id;
   const [players, setPlayers] = useState<Player[]>([]);
+  const [timeZone, setTimeZone] = useState("UTC");
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState("");
   const [page, setPage] = useState(1);
@@ -117,6 +120,7 @@ export default function FreeAgentsPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Unable to search free agents");
       setPlayers(payload.players);
+      setTimeZone(payload.timeZone);
       setTotal(payload.total);
       setHasMore(payload.hasMore);
       setActionError("");
@@ -153,6 +157,10 @@ export default function FreeAgentsPage() {
         if (payload.code === "ROSTER_FULL" || payload.code === "BENCH_FULL") {
           setPendingAdd(addPlayer);
           setDropId("");
+        }
+        if (payload.code === "PLAYER_ON_WAIVERS") {
+          setPendingAdd(null);
+          await loadPlayers();
         }
         throw new Error(payload.error || "Unable to add player");
       }
@@ -281,16 +289,32 @@ export default function FreeAgentsPage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400">
                     {player.position} &bull; {player.nflTeam || "FA"}
                   </p>
+                  {player.eligibility?.reason && (
+                    <p className="text-sm text-gray-600 dark:text-gray-300">
+                      {waiverAvailabilityLabel(player.eligibility, timeZone)}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   <InjuryBadge status={player.injuryStatus} />
-                  <button
-                    onClick={() => void submitTransaction(player)}
-                    disabled={busy !== null}
-                    className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-                  >
-                    {busy === player.externalPlayerId ? "Adding..." : "Add"}
-                  </button>
+                  {player.eligibility?.claimsOpen ? (
+                    <Link
+                      href={`/leagues/${leagueId}/waivers?q=${encodeURIComponent(player.fullName)}`}
+                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white! hover:bg-orange-700"
+                    >
+                      Claim
+                    </Link>
+                  ) : player.eligibility?.reason === "processing" ? (
+                    <span className="text-sm font-medium text-gray-500 dark:text-gray-400">On waivers</span>
+                  ) : (
+                    <button
+                      onClick={() => void submitTransaction(player)}
+                      disabled={busy !== null}
+                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+                    >
+                      {busy === player.externalPlayerId ? "Adding..." : "Add"}
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

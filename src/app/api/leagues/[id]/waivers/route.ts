@@ -10,8 +10,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getPlayerMap, type FailballPlayer } from "@/lib/players";
 import prisma from "@/lib/prisma";
-import { isPlayerRosteredInLeague } from "@/lib/roster/mutate";
 import { currentWeek } from "@/lib/schedule/currentWeek";
+import { acquisitionEligibility, lockLeagueAcquisitions, nextWaiverClear, WAIVER_TIME_ZONE } from "@/lib/waivers/policy";
+import { sortClaims } from "@/lib/waivers/process";
 
 interface WaiverContext {
   userId: string;
@@ -20,6 +21,7 @@ interface WaiverContext {
   leagueId: string;
   season: number;
   waiverType: WaiverType;
+  waiverProcessDay: number;
   ownTeam: {
     id: string;
     name: string;
@@ -79,7 +81,7 @@ async function loadContext(leagueId: string): Promise<ContextResult> {
     where: { id: leagueId },
     select: {
       season: true,
-      settings: { select: { waiverType: true } },
+      settings: { select: { waiverType: true, waiverProcessDay: true } },
     },
   });
 
@@ -107,6 +109,7 @@ async function loadContext(leagueId: string): Promise<ContextResult> {
       leagueId,
       season: league.season,
       waiverType: league.settings?.waiverType ?? WaiverType.ROLLING,
+      waiverProcessDay: league.settings?.waiverProcessDay ?? 3,
       ownTeam,
     },
   };
@@ -132,6 +135,7 @@ function serializeClaim(
     week: claim.week,
     createdAt: claim.createdAt,
     processedAt: claim.processedAt,
+    failureReason: claim.failureReason,
   };
 }
 
@@ -155,8 +159,7 @@ export async function GET(
           ? {}
           : { teamId: context.ownTeam?.id ?? "__none__" }),
       },
-      include: { team: { select: { id: true, name: true } } },
-      orderBy: [{ teamId: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
+      include: { team: { select: { id: true, name: true, waiverPriority: true } } },
     });
 
     const processed = await prisma.waiverClaim.findMany({
@@ -170,11 +173,26 @@ export async function GET(
     });
 
     const players = await getPlayerMap();
+    const priorityOrder = await prisma.team.findMany({
+      where: { leagueId: id },
+      select: { id: true, name: true, waiverPriority: true },
+      orderBy: [{ waiverPriority: "asc" }, { id: "asc" }],
+    });
+    const now = new Date();
+    const eligibility = await acquisitionEligibility(prisma, {
+      leagueId: id, season: context.season, processDay: context.waiverProcessDay, now,
+      players: new Map(pending.map(({ externalPlayerId }) => [
+        externalPlayerId, players.get(externalPlayerId) ?? { nflTeam: null },
+      ])),
+    });
 
     return NextResponse.json({
       week,
       season: context.season,
       waiverType: context.waiverType,
+      nextClear: nextWaiverClear(now, context.waiverProcessDay),
+      timeZone: WAIVER_TIME_ZONE,
+      priorityOrder,
       role: context.role,
       team: context.ownTeam
         ? {
@@ -184,7 +202,10 @@ export async function GET(
             faabBudget: Number(context.ownTeam.faabBudget),
           }
         : null,
-      pendingClaims: pending.map((claim) => serializeClaim(claim, players)),
+      pendingClaims: sortClaims(pending, context.waiverType).map((claim) => ({
+        ...serializeClaim(claim, players),
+        eligibility: eligibility.get(claim.externalPlayerId),
+      })),
       processedClaims: processed.map((claim) => serializeClaim(claim, players)),
     });
   } catch (error) {
@@ -227,156 +248,14 @@ export async function POST(
     }
 
     if (body.action === "cancel") {
-      return cancelClaim(context, body.claimId);
-    }
-
-    const teamId = body.teamId?.trim() || context.ownTeam?.id;
-    if (!teamId) {
-      return NextResponse.json(
-        { error: "You do not have a team in this league", code: "FORBIDDEN" },
-        { status: 403 },
-      );
-    }
-
-    const team = await prisma.team.findFirst({
-      where: { id: teamId, leagueId: id },
-      select: { id: true, userId: true, faabBudget: true, waiverPriority: true },
-    });
-
-    if (!team) {
-      return NextResponse.json(
-        { error: "Team not found in this league", code: "NOT_FOUND" },
-        { status: 404 },
-      );
-    }
-
-    if (team.userId !== context.userId && !context.isCommissioner) {
-      return NextResponse.json(
-        { error: "You do not have permission to submit claims for this team", code: "FORBIDDEN" },
-        { status: 403 },
-      );
-    }
-
-    const externalPlayerId =
-      typeof body.externalPlayerId === "string" ? body.externalPlayerId.trim() : "";
-    if (!externalPlayerId) {
-      return NextResponse.json(
-        { error: "externalPlayerId is required", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
+      return await cancelClaim(context, body.claimId);
     }
 
     const players = await getPlayerMap();
-    if (!players.has(externalPlayerId)) {
-      return NextResponse.json(
-        { error: "Unknown player", code: "UNKNOWN_PLAYER" },
-        { status: 404 },
-      );
-    }
-
-    const rosteredBy = await isPlayerRosteredInLeague({
-      tx: prisma,
-      leagueId: id,
-      externalPlayerId,
+    return await prisma.$transaction(async (tx) => {
+      await lockLeagueAcquisitions(tx, id);
+      return submitClaim(tx, context, body, players);
     });
-    if (rosteredBy) {
-      return NextResponse.json(
-        { error: "Player is already rostered in this league", code: "PLAYER_ALREADY_ROSTERED" },
-        { status: 409 },
-      );
-    }
-
-    const dropPlayerId =
-      typeof body.dropPlayerId === "string" && body.dropPlayerId.trim()
-        ? body.dropPlayerId.trim()
-        : null;
-    if (dropPlayerId) {
-      const owned = await prisma.rosterSlot.findUnique({
-        where: {
-          teamId_externalPlayerId: { teamId: team.id, externalPlayerId: dropPlayerId },
-        },
-        select: { id: true },
-      });
-      if (!owned) {
-        return NextResponse.json(
-          { error: "The drop player is not on this team's roster", code: "PLAYER_NOT_ON_ROSTER" },
-          { status: 404 },
-        );
-      }
-    }
-
-    const week = await currentWeek(prisma, id, context.season);
-
-    const existing = await prisma.waiverClaim.findFirst({
-      where: {
-        leagueId: id,
-        teamId: team.id,
-        externalPlayerId,
-        status: WaiverStatus.PENDING,
-      },
-      select: { id: true },
-    });
-    if (existing) {
-      return NextResponse.json(
-        { error: "This team already has a pending claim for that player", code: "DUPLICATE_CLAIM" },
-        { status: 409 },
-      );
-    }
-
-    let faabBid: Prisma.Decimal | null = null;
-    if (context.waiverType === WaiverType.FAAB) {
-      const bid = Number(body.faabBid);
-      if (body.faabBid === undefined || body.faabBid === null || Number.isNaN(bid)) {
-        return NextResponse.json(
-          { error: "A FAAB bid is required in this league", code: "VALIDATION_ERROR" },
-          { status: 400 },
-        );
-      }
-      const budget = Number(team.faabBudget);
-      if (bid < 0 || bid > budget) {
-        return NextResponse.json(
-          {
-            error: `FAAB bid must be between 0 and ${budget}`,
-            code: "VALIDATION_ERROR",
-          },
-          { status: 400 },
-        );
-      }
-      faabBid = new Prisma.Decimal(bid.toFixed(2));
-    }
-
-    const requestedPriority = Number(body.priority);
-    let priority: number;
-    if (body.priority !== undefined && body.priority !== null && !Number.isNaN(requestedPriority)) {
-      if (!Number.isInteger(requestedPriority) || requestedPriority < 1) {
-        return NextResponse.json(
-          { error: "priority must be a positive integer", code: "VALIDATION_ERROR" },
-          { status: 400 },
-        );
-      }
-      priority = requestedPriority;
-    } else {
-      const pendingCount = await prisma.waiverClaim.count({
-        where: { leagueId: id, teamId: team.id, status: WaiverStatus.PENDING },
-      });
-      priority = pendingCount + 1;
-    }
-
-    const claim = await prisma.waiverClaim.create({
-      data: {
-        leagueId: id,
-        teamId: team.id,
-        externalPlayerId,
-        dropPlayerId,
-        priority,
-        faabBid,
-        status: WaiverStatus.PENDING,
-        week,
-      },
-      include: { team: { select: { id: true, name: true } } },
-    });
-
-    return NextResponse.json({ claim: serializeClaim(claim, players) }, { status: 201 });
   } catch (error) {
     console.error("Submit waiver claim error:", error);
     return NextResponse.json(
@@ -384,6 +263,177 @@ export async function POST(
       { status: 500 },
     );
   }
+}
+
+async function submitClaim(
+  tx: Prisma.TransactionClient,
+  context: WaiverContext,
+  body: WaiverRequestBody,
+  players: Map<string, FailballPlayer>,
+) {
+  const id = context.leagueId;
+  const teamId = body.teamId?.trim() || context.ownTeam?.id;
+  if (!teamId) {
+    return NextResponse.json(
+      { error: "You do not have a team in this league", code: "FORBIDDEN" },
+      { status: 403 },
+    );
+  }
+
+  const team = await tx.team.findFirst({
+    where: { id: teamId, leagueId: id },
+    select: { id: true, userId: true, faabBudget: true, waiverPriority: true },
+  });
+
+  if (!team) {
+    return NextResponse.json(
+      { error: "Team not found in this league", code: "NOT_FOUND" },
+      { status: 404 },
+    );
+  }
+
+  if (team.userId !== context.userId && !context.isCommissioner) {
+    return NextResponse.json(
+      { error: "You do not have permission to submit claims for this team", code: "FORBIDDEN" },
+      { status: 403 },
+    );
+  }
+
+  const externalPlayerId =
+    typeof body.externalPlayerId === "string" ? body.externalPlayerId.trim() : "";
+  if (!externalPlayerId) {
+    return NextResponse.json(
+      { error: "externalPlayerId is required", code: "VALIDATION_ERROR" },
+      { status: 400 },
+    );
+  }
+
+  const player = players.get(externalPlayerId);
+  if (!player) {
+    return NextResponse.json(
+      { error: "Unknown player", code: "UNKNOWN_PLAYER" },
+      { status: 404 },
+    );
+  }
+
+  const league = await tx.league.findUniqueOrThrow({
+    where: { id }, select: { season: true, settings: { select: { waiverProcessDay: true, waiverType: true } } },
+  });
+  const eligibility = await acquisitionEligibility(tx, {
+    leagueId: id, season: league.season, processDay: league.settings?.waiverProcessDay ?? 3,
+    players: new Map([[externalPlayerId, player]]),
+  });
+  const state = eligibility.get(externalPlayerId)!;
+  if (state.ownerTeamId) {
+    return NextResponse.json(
+      { error: "Player is already rostered in this league", code: "PLAYER_ALREADY_ROSTERED" },
+      { status: 409 },
+    );
+  }
+  if (!state.claimsOpen) {
+    return NextResponse.json(
+      {
+        error: state.reason === "processing"
+          ? "The claim deadline has passed; this player is waiting for waiver processing"
+          : "This player is a free agent and can be added without a waiver claim",
+        code: "WAIVER_CLAIMS_CLOSED",
+      },
+      { status: 409 },
+    );
+  }
+
+  const dropPlayerId =
+    typeof body.dropPlayerId === "string" && body.dropPlayerId.trim()
+      ? body.dropPlayerId.trim()
+      : null;
+  if (dropPlayerId) {
+    const owned = await tx.rosterSlot.findUnique({
+      where: {
+        teamId_externalPlayerId: { teamId: team.id, externalPlayerId: dropPlayerId },
+      },
+      select: { id: true },
+    });
+    if (!owned) {
+      return NextResponse.json(
+        { error: "The drop player is not on this team's roster", code: "PLAYER_NOT_ON_ROSTER" },
+        { status: 404 },
+      );
+    }
+  }
+
+  const week = await currentWeek(tx, id, league.season);
+
+  const existing = await tx.waiverClaim.findFirst({
+    where: {
+      leagueId: id,
+      teamId: team.id,
+      externalPlayerId,
+      status: WaiverStatus.PENDING,
+    },
+    select: { id: true },
+  });
+  if (existing) {
+    return NextResponse.json(
+      { error: "This team already has a pending claim for that player", code: "DUPLICATE_CLAIM" },
+      { status: 409 },
+    );
+  }
+
+  let faabBid: Prisma.Decimal | null = null;
+  if (league.settings?.waiverType === WaiverType.FAAB) {
+    const bid = Number(body.faabBid);
+    if (body.faabBid === undefined || body.faabBid === null || Number.isNaN(bid)) {
+      return NextResponse.json(
+        { error: "A FAAB bid is required in this league", code: "VALIDATION_ERROR" },
+        { status: 400 },
+      );
+    }
+    const budget = Number(team.faabBudget);
+    if (bid < 0 || bid > budget) {
+      return NextResponse.json(
+        {
+          error: `FAAB bid must be between 0 and ${budget}`,
+          code: "VALIDATION_ERROR",
+        },
+        { status: 400 },
+      );
+    }
+    faabBid = new Prisma.Decimal(bid.toFixed(2));
+  }
+
+  const requestedPriority = Number(body.priority);
+  let priority: number;
+  if (body.priority !== undefined && body.priority !== null && !Number.isNaN(requestedPriority)) {
+    if (!Number.isInteger(requestedPriority) || requestedPriority < 1) {
+      return NextResponse.json(
+        { error: "priority must be a positive integer", code: "VALIDATION_ERROR" },
+        { status: 400 },
+      );
+    }
+    priority = requestedPriority;
+  } else {
+    const result = await tx.waiverClaim.aggregate({
+      where: { leagueId: id, teamId: team.id, status: WaiverStatus.PENDING },
+      _max: { priority: true },
+    });
+    priority = (result._max.priority ?? 0) + 1;
+  }
+
+  const claim = await tx.waiverClaim.create({
+    data: {
+      leagueId: id,
+      teamId: team.id,
+      externalPlayerId,
+      dropPlayerId,
+      priority,
+      faabBid,
+      status: WaiverStatus.PENDING,
+      week,
+    },
+    include: { team: { select: { id: true, name: true } } },
+  });
+
+  return NextResponse.json({ claim: serializeClaim(claim, players) }, { status: 201 });
 }
 
 export async function DELETE(
@@ -395,7 +445,7 @@ export async function DELETE(
     const result = await loadContext(id);
     if (!result.ok) return result.response;
 
-    return cancelClaim(
+    return await cancelClaim(
       result.context,
       request.nextUrl.searchParams.get("claimId") ?? undefined,
     );
@@ -419,7 +469,20 @@ async function cancelClaim(
     );
   }
 
-  const claim = await prisma.waiverClaim.findFirst({
+  const players = await getPlayerMap();
+  return prisma.$transaction(async (tx) => {
+    await lockLeagueAcquisitions(tx, context.leagueId);
+    return cancelPendingClaim(tx, context, claimId.trim(), players);
+  });
+}
+
+async function cancelPendingClaim(
+  tx: Prisma.TransactionClient,
+  context: WaiverContext,
+  claimId: string,
+  players: Map<string, FailballPlayer>,
+): Promise<NextResponse> {
+  const claim = await tx.waiverClaim.findFirst({
     where: { id: claimId.trim(), leagueId: context.leagueId },
     select: { id: true, status: true, team: { select: { id: true, userId: true } } },
   });
@@ -445,12 +508,11 @@ async function cancelClaim(
     );
   }
 
-  const cancelled = await prisma.waiverClaim.update({
+  const cancelled = await tx.waiverClaim.update({
     where: { id: claim.id },
     data: { status: WaiverStatus.CANCELLED, processedAt: new Date() },
     include: { team: { select: { id: true, name: true } } },
   });
 
-  const players = await getPlayerMap();
   return NextResponse.json({ claim: serializeClaim(cancelled, players) });
 }

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { searchPlayers, toRosterablePosition } from "@/lib/players";
 import prisma from "@/lib/prisma";
+import { acquisitionEligibility, WAIVER_TIME_ZONE } from "@/lib/waivers/policy";
 
 export async function GET(
   request: NextRequest,
@@ -67,24 +68,43 @@ export async function GET(
       );
     }
 
-    const rostered = await prisma.rosterSlot.findMany({
-      where: { team: { leagueId: id } },
-      select: { externalPlayerId: true },
-    });
+    const onlyWaivers = request.nextUrl.searchParams.get("onWaivers") === "1";
+    const [rostered, league] = await Promise.all([
+      prisma.rosterSlot.findMany({
+        where: { team: { leagueId: id } },
+        select: { externalPlayerId: true },
+      }),
+      prisma.league.findUniqueOrThrow({
+        where: { id },
+        select: { season: true, settings: { select: { waiverProcessDay: true } } },
+      }),
+    ]);
     const result = await searchPlayers({
       q,
       position,
-      page,
-      limit,
+      ...(onlyWaivers ? { limit: Number.MAX_SAFE_INTEGER } : { page, limit }),
       excludePlayerIds: new Set(rostered.map((slot) => slot.externalPlayerId)),
+    });
+    const eligibility = await acquisitionEligibility(prisma, {
+      leagueId: id,
+      season: league.season,
+      processDay: league.settings?.waiverProcessDay ?? 3,
+      players: new Map(result.players.map((player) => [player.externalPlayerId, player])),
+    });
+    const players = result.players.flatMap((player) => {
+      const state = eligibility.get(player.externalPlayerId)!;
+      return state.ownerTeamId || (onlyWaivers && !state.claimsOpen)
+        ? []
+        : [{ ...player, eligibility: state }];
     });
 
     return NextResponse.json({
-      players: result.players,
-      page: result.page,
-      limit: result.limit,
-      total: result.total,
-      hasMore: result.hasMore,
+      players: onlyWaivers ? players.slice((page - 1) * limit, page * limit) : players,
+      page,
+      limit,
+      total: onlyWaivers ? players.length : result.total,
+      hasMore: onlyWaivers ? page * limit < players.length : result.hasMore,
+      timeZone: WAIVER_TIME_ZONE,
     });
   } catch (error) {
     console.error("Get free agents error:", error);
