@@ -18,6 +18,7 @@ import prisma from "@/lib/prisma";
 import { requireCronAuth } from "@/lib/cron";
 import { getChartingProvider } from "@/lib/nfl";
 import { recomputeWeekScores } from "@/lib/scoring/updateMatchups";
+import { recordSyncHealth } from "@/lib/nfl/syncHealth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -28,16 +29,17 @@ async function handle(request: NextRequest) {
 
   const season = Number(request.nextUrl.searchParams.get("season"));
   const week = Number(request.nextUrl.searchParams.get("week"));
-  if (!Number.isInteger(season) || !Number.isInteger(week)) {
+  if (!Number.isInteger(season) || season < 1 || !Number.isInteger(week) || week < 1) {
     return NextResponse.json(
       { error: "season and week query parameters are required" },
       { status: 400 },
     );
   }
 
-  const provider = getChartingProvider();
+  const healthKey = `charting:${season}:${week}`;
 
   try {
+    const provider = getChartingProvider();
     const rows = await provider.getCharting(season, week);
     let updated = 0;
 
@@ -88,6 +90,7 @@ async function handle(request: NextRequest) {
     });
 
     const matchups = await recomputeWeekScores({ season, week });
+    await recordSyncHealth(healthKey, true);
 
     return NextResponse.json({
       ok: true,
@@ -98,6 +101,7 @@ async function handle(request: NextRequest) {
       matchups: matchups.length,
     });
   } catch (error) {
+    await recordSyncHealth(healthKey, false).catch(console.error);
     console.error("sync/charting failed", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unknown error" },

@@ -15,6 +15,7 @@ import prisma from "@/lib/prisma";
 import { recomputeWeekScores } from "@/lib/scoring/updateMatchups";
 import { getPbpProvider } from "./index";
 import { deriveAndPersist, upsertPlays } from "./ingest";
+import { recordSyncHealth } from "./syncHealth";
 import type { NflPbpProvider } from "./types";
 
 export interface LiveSyncResult {
@@ -52,7 +53,13 @@ export async function runLiveSync(options: {
   const touchedWeeks = new Map<string, { season: number; week: number; gameIds: string[] }>();
 
   for (const game of games) {
-    const plays = await provider.getLivePlays(game.externalGameId);
+    const healthKey = `feed:${game.externalGameId}`;
+    const plays = await provider.getLivePlays(game.externalGameId).catch(async (error) => {
+      await recordSyncHealth(healthKey, false).catch(console.error);
+      throw error;
+    });
+    await recordSyncHealth(healthKey, true, plays.length ? plays.map(({ raw, ...play }) => play)
+      .sort((a, b) => a.externalPlayId.localeCompare(b.externalPlayId)) : undefined);
     await upsertPlays(game.id, plays, provider.name);
     result.games.push({ externalGameId: game.externalGameId, plays: plays.length });
 

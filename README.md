@@ -93,6 +93,51 @@ Sync endpoints require `CRON_SECRET` through the Vercel bearer token or
 `x-cron-secret` header. The stats backfill route is available for historical
 re-derivation and audits but is not scheduled in `vercel.json`.
 
+After applying migrations, run `POST /api/sync/players` once before serving
+traffic on a new database. Player lookup uses only ingested rows, with a
+60-second per-process cache. Failed refreshes leave the last successful
+directory available; an unpopulated database returns an empty directory and
+does not fall back to Sleeper.
+
+`GET /api/sync/health?season=2026&week=1` (cron auth) reports these independently:
+
+- **Players:** missing until the first successful ingestion, stale after 30
+  hours, and the last attempt can fail while the last good snapshot is still fresh.
+- **Live feed:** for games that should be polled, the last successful read
+  becomes stale after three minutes. A successful but unchanged feed for five
+  minutes is flagged as stalled; stoppages and halftime can also trigger it.
+- **Delivery:** the configured webhook reports failure on transport or non-2xx
+  errors and lag when a produced update has gone unacknowledged for a minute.
+  This measures webhook acceptance, not browser receipt; `local_only` means
+  no hosted transport is configured.
+- **Reconciliation:** the weekly charting job reports pending, failed, or
+  succeeded independently of live ingestion and webhook delivery.
+
+## Redraft release gate
+
+The CI gate runs the Vitest database suites and the Playwright journeys on a
+local Postgres service. To reproduce locally, use a disposable Postgres instance
+on port 5433 and create separate `failball_vitest` and `failball_e2e` databases:
+
+```sh
+export DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5433/failball_vitest?schema=public'
+export DIRECT_URL="$DATABASE_URL" TEST_DATABASE_URL="$DATABASE_URL"
+npx prisma migrate deploy
+npm test
+
+export F5_DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:5433/failball_e2e?schema=public'
+DATABASE_URL="$F5_DATABASE_URL" DIRECT_URL="$F5_DATABASE_URL" npx prisma migrate deploy
+npx playwright install chromium
+npm run test:browser
+```
+
+The browser gate reseeds the test league, runs the real app with its credentials
+login, and serves deterministic NFL responses over loopback (ports 3145–3146).
+It runs join/draft, lineup/kickoff, claim/trade, and score/finalize on Chromium
+at desktop and 390px. Set `F5_PRODUCTION=1` after building to use `next start`
+as CI does. Never point these commands at a shared or production database.
+See [the latency baseline](docs/perf-baseline.md) for the local measurement.
+
 ## Project layout
 
 - `src/app/` — application pages and API route handlers

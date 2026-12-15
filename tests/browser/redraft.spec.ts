@@ -1,0 +1,205 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { commissioner, league, manager, opponent, ownTeam, ownerName, password, prisma, season, seed } from "./fixtures";
+import { startFeed } from "./feed";
+
+async function login(page: Page, email = commissioner) {
+  await page.goto("/auth/signin");
+  await page.getByPlaceholder("Email address").fill(email);
+  await page.getByPlaceholder("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+}
+
+async function sync(request: APIRequestContext, name: string, status = 200) {
+  const response = await request.fetch(`/api/sync/${name}`, {
+    method: name.startsWith("health") ? "GET" : "POST",
+    headers: { "x-cron-secret": "local-f5-cron-secret" },
+  });
+  expect(response.status(), await response.text()).toBe(status);
+  return response.json();
+}
+
+let feed: Awaited<ReturnType<typeof startFeed>>;
+
+test.beforeEach(async ({ context, request }) => {
+  await context.route(/^(?!http:\/\/localhost:3145\/)/, (route) => route.abort());
+  feed = await startFeed(season);
+  await sync(request, "players");
+});
+
+test.afterEach(async () => {
+  await feed?.close();
+});
+
+test.afterAll(async () => prisma.$disconnect());
+
+test("manager joins and both teams draft", async ({ page, context }) => {
+  await seed("join");
+  const owner = await context.browser()!.newContext({
+    baseURL: "http://localhost:3145",
+    viewport: page.viewportSize(),
+  });
+  try {
+    await owner.route(/^(?!http:\/\/localhost:3145\/)/, (route) => route.abort());
+    const commissionerPage = await owner.newPage();
+    await login(page, manager);
+    await page.goto("/leagues/join");
+    await page.getByLabel("Invite code").fill("F5DRAFT1");
+    await page.getByLabel("Team name").fill(opponent);
+    await page.getByRole("button", { name: "Join League", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(league));
+
+    await login(commissionerPage);
+    const visitor = await prisma.team.findUniqueOrThrow({
+      where: { userId_leagueId: { userId: "f5-manager", leagueId: "f5-league" } },
+    });
+    await prisma.draft.create({ data: {
+      leagueId: "f5-league", totalRounds: 1, secondsPerPick: 360,
+      draftOrder: { create: [{ teamId: "f5-home", position: 1 }, { teamId: visitor.id, position: 2 }] },
+    } });
+
+    await commissionerPage.goto(`${league}/draft`);
+    await commissionerPage.getByRole("button", { name: "Start draft", exact: true }).click();
+    await commissionerPage.getByRole("button", { name: /^Avery Alpha/ }).click();
+    await commissionerPage.getByRole("button", { name: "Draft Avery Alpha", exact: true }).click();
+    await expect(commissionerPage.getByText(/Pick 2/).first()).toBeVisible();
+    await page.goto(`${league}/draft`);
+    await page.getByRole("button", { name: /^Blake Bravo/ }).click();
+    await page.getByRole("button", { name: "Draft Blake Bravo", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Draft recap" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Resulting rosters" })).toBeVisible();
+    expect(await prisma.rosterSlot.count({ where: { teamId: visitor.id, externalPlayerId: "102" } })).toBe(1);
+  } finally {
+    await owner.close();
+  }
+});
+
+test("lineup saves before kickoff and locks after kickoff", async ({ page, request }, info) => {
+  await seed("lineup");
+  await sync(request, `schedule?season=${season}`);
+  await login(page);
+  await page.goto(ownTeam);
+  const lineup = page.locator("section").filter({ has: page.getByRole("heading", { name: "Weekly Lineup" }) });
+  const slot = lineup.getByRole("link", { name: "Avery Alpha" }).locator("../..").getByRole("combobox");
+  await expect(slot).toHaveValue("BENCH");
+  if (info.project.name === "390px") {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    if (process.env.F5_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.F5_SCREENSHOTS}/team-after.png`, fullPage: true });
+    }
+  }
+  await slot.selectOption("QB");
+  const saved = page.waitForResponse((response) => response.url().includes("/lineup?") && response.request().method() === "PUT");
+  await lineup.getByRole("button", { name: "Save Lineup" }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await page.reload();
+  await expect(slot).toHaveValue("QB");
+
+  feed.state.kickoff = new Date("2020-09-06T17:00:00Z");
+  feed.state.gameStatus = "InProgress";
+  await sync(request, `schedule?season=${season}`);
+  await page.reload();
+  await expect(slot).toBeDisabled();
+  await expect(lineup.getByLabel("Locked")).toBeVisible();
+});
+
+test("manager submits a claim and completes a trade without a warm full-player fetch", async ({ page, request }) => {
+  await seed("claim");
+  await login(page);
+  await page.goto(`${league}/waivers`);
+  const candidate = page.getByRole("listitem").filter({ hasText: "Casey Claim" });
+  await expect(candidate).toBeVisible();
+  expect(feed.state.playerFetches).toBe(1);
+  feed.state.playersFail = true;
+  await sync(request, "players", 502);
+  await page.reload();
+  await expect(candidate).toBeVisible();
+  const health = await sync(request, `health?season=${season}&week=1`);
+  expect(health.players).toMatchObject({ freshness: "fresh", lastAttempt: "failed" });
+  expect(feed.state.playerFetches).toBe(2);
+  await candidate.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Submit claim" }).click();
+  await expect(page.getByText(/claim submitted/i)).toBeVisible();
+  await page.getByRole("button", { name: "Process waivers now" }).click();
+  await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
+
+  await page.goto(`${league}/trades/new`);
+  await page.getByLabel("Proposing team").selectOption("f5-home");
+  await page.getByLabel("Receiving team").selectOption("f5-away");
+  await page.getByLabel("Players you send").selectOption("103");
+  await page.getByLabel("Players you receive").selectOption("102");
+  await page.getByRole("button", { name: "Submit trade proposal" }).click();
+  await expect(page.getByText("PENDING", { exact: true })).toBeVisible();
+  await page.context().clearCookies();
+  await login(page, manager);
+  await page.goto(`${league}/trades`);
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.getByText("COMPLETED", { exact: true })).toBeVisible();
+  expect(await prisma.rosterSlot.count({ where: { teamId: "f5-away", externalPlayerId: "103" } })).toBe(1);
+  expect(feed.state.playerFetches).toBe(2);
+});
+
+test("scores from the fake feed, reports failures separately, and finalizes standings", async ({ page, request }, info) => {
+  await seed("score");
+  feed.state.kickoff = new Date("2020-09-06T17:00:00Z");
+  feed.state.gameStatus = "InProgress";
+  await sync(request, `schedule?season=${season}`);
+  await login(page);
+  const connected = page.waitForResponse((response) => response.url().includes("/api/live/stream?") && response.ok());
+  await page.goto(`${league}/matchups/f5-matchup`);
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await connected;
+  feed.state.deliveryFails = true;
+  await sync(request, "live");
+  await expect(page.getByText("6.00", { exact: true }).first()).toBeVisible();
+  feed.state.chartingFails = true;
+  const week = `season=${season}&week=1`;
+  await sync(request, `charting?${week}`, 502);
+  const health = await sync(request, `health?${week}`);
+  expect(health.feed).toEqual([expect.objectContaining({ freshness: "fresh", stalled: false })]);
+  expect(health.delivery.status).toBe("failed");
+  expect(health.reconciliation.status).toBe("failed");
+  await prisma.syncHealth.update({
+    where: { key: "feed:1010" },
+    data: { changedAt: new Date("2020-09-06T17:10:00Z") },
+  });
+  const stalled = await sync(request, `health?${week}`);
+  expect(stalled.feed).toEqual([expect.objectContaining({ freshness: "fresh", stalled: true })]);
+
+  feed.state.deliveryFails = false;
+  feed.state.chartingFails = false;
+  feed.state.gameStatus = "Final";
+  await sync(request, `schedule?season=${season}`);
+  expect((await sync(request, `finalize?${week}&requireFinalStats=1`)).weeksFinalized).toBe(0);
+  await sync(request, `charting?${week}`);
+  expect((await sync(request, `finalize?${week}&requireFinalStats=1`)).weeksFinalized).toBe(1);
+  const recovered = await sync(request, `health?${week}`);
+  expect(recovered.delivery.status).toBe("delivered");
+  expect(recovered.reconciliation.status).toBe("succeeded");
+  await page.reload();
+  await expect(page.getByText("Final", { exact: true })).toBeVisible();
+  await page.goto(`${league}/standings`);
+  await expect(page.getByRole("heading", { name: "Standings" })).toBeVisible();
+  const standings = info.project.name === "390px"
+    ? page.getByRole("list", { name: "Standings" })
+    : page.getByRole("table");
+  await expect(standings.getByText("6.0", { exact: true })).toHaveCount(2);
+  await expect(standings.getByText("PF", { exact: true }).first()).toBeInViewport();
+  await expect(standings.getByText("PA", { exact: true }).first()).toBeInViewport();
+  const header = page.locator("header");
+  const label = await header.getByText(`Season ${season}`, { exact: true }).boundingBox();
+  const contact = await header.getByRole("link", { name: "Contact", exact: true }).boundingBox();
+  expect(label && contact && (label.y + label.height <= contact.y || label.x + label.width <= contact.x)).toBeTruthy();
+  await expect(header.getByRole("button", { name: new RegExp(ownerName) })).toBeInViewport();
+  if (info.project.name === "390px") {
+    const toggle = header.getByRole("button", { name: "Toggle league navigation" });
+    await toggle.click();
+    await expect(header.getByRole("link", { name: "Standings", exact: true })).toBeVisible();
+    await toggle.click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    if (process.env.F5_SCREENSHOTS) {
+      await header.screenshot({ path: `${process.env.F5_SCREENSHOTS}/header-after.png` });
+      await page.screenshot({ path: `${process.env.F5_SCREENSHOTS}/standings-after.png` });
+    }
+  }
+});

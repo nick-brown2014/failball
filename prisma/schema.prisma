@@ -653,6 +653,17 @@ enum GameStatus {
   FINAL
 }
 
+model SyncHealth {
+  key           String    @id
+  attemptedAt   DateTime
+  succeededAt   DateTime?
+  changedAt     DateTime?
+  fingerprint   String?
+  failed        Boolean
+
+  @@map("sync_health")
+}
+
 model Game {
   id             String     @id @default(cuid())
   externalGameId String     @unique

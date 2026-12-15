@@ -119,7 +119,31 @@ export default function StandingsPage() {
             {error}
           </div>
         )}
-        <div className="overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+        <ul aria-label="Standings" className="space-y-3 md:hidden">
+          {schedule.standings.map((team) => {
+            const isViewer = team.user.id === userId;
+            return (
+              <li key={team.teamId} className={`rounded-lg p-4 shadow-sm ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : "bg-white dark:bg-gray-800"}`}>
+                <div className="flex items-start gap-3">
+                  <span className="font-semibold">#{team.rank}</span>
+                  <div className="min-w-0 flex-1 break-words">
+                    <Link href={`/leagues/${params.id}/teams/${team.teamId}`} className="font-semibold text-orange-600 hover:text-orange-500">
+                      {team.name}
+                    </Link>
+                    {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
+                    <p className="text-sm text-gray-600 dark:text-gray-400">{team.user.name || team.user.email}</p>
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-sm dark:border-gray-700">
+                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">W–L–T</dt><dd>{team.wins}–{team.losses}–{team.ties}</dd></div>
+                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">PF</dt><dd>{Number(team.pointsFor).toFixed(1)}</dd></div>
+                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">PA</dt><dd>{Number(team.pointsAgainst).toFixed(1)}</dd></div>
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800 md:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b dark:border-gray-700">

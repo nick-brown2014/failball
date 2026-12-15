@@ -22,7 +22,7 @@ import type {
   ScheduledGame,
 } from "../types";
 
-const BASE_URL = "https://api.sportsdata.io/v3/nfl";
+const BASE_URL = process.env.SPORTSDATAIO_BASE_URL ?? "https://api.sportsdata.io/v3/nfl";
 
 interface SportsDataSchedule {
   GameKey?: string;
