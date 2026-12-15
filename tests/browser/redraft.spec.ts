@@ -120,7 +120,11 @@ test("manager submits a claim and completes a trade without a warm full-player f
   await candidate.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: "Submit claim" }).click();
   await expect(page.getByText(/claim submitted/i)).toBeVisible();
-  await page.getByRole("button", { name: "Process waivers now" }).click();
+  await prisma.transaction.update({
+    where: { id: "f5-claim-drop" },
+    data: { processedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+  });
+  await page.getByRole("button", { name: "Process eligible waivers" }).click();
   await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
 
   await page.goto(`${league}/trades/new`);
@@ -147,11 +151,12 @@ test("scores from the fake feed, reports failures separately, and finalizes stan
   await login(page);
   const connected = page.waitForResponse((response) => response.url().includes("/api/live/stream?") && response.ok());
   await page.goto(`${league}/matchups/f5-matchup`);
-  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
   await connected;
   feed.state.deliveryFails = true;
   await sync(request, "live");
   await expect(page.getByText("6.00", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Provisional", { exact: true })).toBeVisible();
   feed.state.chartingFails = true;
   const week = `season=${season}&week=1`;
   await sync(request, `charting?${week}`, 502);

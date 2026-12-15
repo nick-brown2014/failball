@@ -51,6 +51,12 @@ export async function seed(mode: "join" | "lineup" | "claim" | "score") {
         id: "f5-matchup", leagueId: "f5-league", season, week: 1,
         homeTeamId: "f5-home", awayTeamId: "f5-away",
       } });
+      if (mode === "claim") {
+        await tx.transaction.create({ data: {
+          id: "f5-claim-drop", leagueId: "f5-league", teamId: "f5-away", type: "DROP",
+          externalPlayerId: "103", action: "Dropped player", season, week: 1,
+        } });
+      }
       if (mode === "lineup") {
         await tx.lineupSnapshot.create({ data: {
           teamId: "f5-home", externalPlayerId: "101", position: "QB", slot: "BENCH", season, week: 1,
