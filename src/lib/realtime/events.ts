@@ -1,18 +1,10 @@
 /**
  * Live score transport (Server-Sent Events).
  *
- * A tiny in-process pub/sub that the live sync pipeline publishes to and the
- * `/api/live/stream` SSE route subscribes to. Clients get score updates without
- * polling, which is what makes in-game scoring feel live.
- *
- * DEPLOYMENT NOTE: an in-process bus only fans out to subscribers connected to
- * the SAME server instance. That is fine for a single long-running worker/server
- * (and for local dev), but on Vercel's serverless functions the cron invocation
- * and the SSE connection are different instances. For that topology set
- * `REALTIME_WEBHOOK_URL` to a hosted pub/sub (Pusher/Ably) ingest endpoint:
- * `publishMatchupScores` will forward there in addition to the local bus, and
- * the browser subscribes to the hosted channel instead of the SSE route. Draft
- * clients also poll their state so the board stays correct without this bus.
+ * The in-process bus only reaches clients on the same server instance.
+ * Matchup clients treat SSE as an invalidation hint and poll PostgreSQL
+ * snapshots for recovery. A configured webhook also gets a copy of the event,
+ * but the browser has no shared-transport subscription.
  */
 
 export interface MatchupScoreUpdate {
