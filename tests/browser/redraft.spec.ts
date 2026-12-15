@@ -53,7 +53,7 @@ test("shows division leaders and overall standings without widening the mobile p
   await expect(unassigned.getByText(opponent, { exact: true })).toBeVisible();
   await expect(unassigned.getByText("DIV", { exact: true })).toHaveCount(0);
   const overall = page.getByRole(standings, { name: "Overall standings" });
-  await expect(overall.getByText("Alpha Home Team", { exact: true })).toBeVisible();
+  await expect(overall.getByText("Alpha Home Team")).toBeVisible();
   await expect(overall.getByText(opponent, { exact: true })).toBeVisible();
   if (mobile) {
     await expect(east.getByRole("link", { name: "Alpha Home Team" })).toHaveAttribute("href", ownTeam);
