@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getFinalPlayoffGameAt } from "@/lib/season/leagueSeason";
 import { resolveActiveSeason } from "@/lib/season/activeSeason";
+import type { LeagueOnboarding } from "@/lib/leagueOnboarding";
 
 export async function GET(
   _request: Request,
@@ -84,18 +85,51 @@ export async function GET(
       );
     }
 
-    const finalPlayoffGameAt = await getFinalPlayoffGameAt(league.id, league.season);
+    const now = new Date();
+    const [finalPlayoffGameAt, draft, activeInvite, team, firstCompletedMatchup] = await Promise.all([
+      getFinalPlayoffGameAt(league.id, league.season),
+      prisma.draft.findFirst({
+        where: { leagueId: id },
+        select: { status: true, scheduledAt: true, _count: { select: { draftOrder: true } } },
+      }),
+      membership.role === "COMMISSIONER" ? prisma.leagueInvite.findFirst({
+        where: {
+          leagueId: id,
+          AND: [
+            { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+            { OR: [{ maxUses: null }, { usedCount: { lt: prisma.leagueInvite.fields.maxUses } }] },
+          ],
+        },
+        select: { id: true },
+      }) : null,
+      membership.role === "MEMBER" ? prisma.team.findUnique({
+        where: { userId_leagueId: { userId: user.id, leagueId: id } },
+        select: { lineupSetSeason: true },
+      }) : null,
+      prisma.matchup.findFirst({
+        where: { leagueId: id, season: league.season, isComplete: true },
+        select: { id: true },
+      }),
+    ]);
     const activeSeason = resolveActiveSeason({
       leagueSeason: league.season,
       finalPlayoffGameAt,
-      now: new Date(),
+      now,
     });
+    const onboarding: LeagueOnboarding | null = firstCompletedMatchup ? null : {
+      hasInvite: !!activeInvite,
+      draft: draft ? {
+        status: draft.status, scheduledAt: draft.scheduledAt?.toISOString() ?? null, orderSize: draft._count.draftOrder,
+      } : null,
+      lineupSet: team?.lineupSetSeason === league.season,
+    };
 
     return NextResponse.json({
       league,
       role: membership.role,
       userId: user.id,
       activeSeason,
+      onboarding,
     });
   } catch (error) {
     console.error("Get league error:", error);
