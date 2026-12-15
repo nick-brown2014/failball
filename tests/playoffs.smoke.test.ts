@@ -38,6 +38,7 @@ describe.skipIf(!TEST_DATABASE_URL)("playoffs + finalize smoke test", () => {
             regularSeasonWeeks: 2,
             playoffTeams: 6,
             playoffStartWeek: 15,
+            championshipWeeks: 2,
           },
         },
       },
@@ -115,6 +116,30 @@ describe.skipIf(!TEST_DATABASE_URL)("playoffs + finalize smoke test", () => {
     expect(secondPass.finalized).toBe(true);
     expect(await prisma.matchup.count({
       where: { leagueId, season: SEASON, isPlayoff: true, week: 16 },
+    })).toBe(2);
+
+    await prisma.game.create({
+      data: {
+        externalGameId: `PLAYOFF-${SEASON}-W16`,
+        season: SEASON,
+        week: 16,
+        homeTeam: "KC",
+        awayTeam: "BUF",
+        kickoff: new Date(),
+        status: "FINAL",
+      },
+    });
+    expect((await finalizeWeek({ season: SEASON, week: 16, leagueIds: [leagueId] })).finalized).toBe(true);
+    const championship = await prisma.matchup.findMany({
+      where: { leagueId, season: SEASON, playoffRound: "CHAMPIONSHIP" },
+      orderBy: { week: "asc" },
+    });
+    expect(championship.map((matchup) => matchup.week)).toEqual([17, 18]);
+    expect(championship[1].homeTeamId).toBe(championship[0].homeTeamId);
+    expect(championship[1].awayTeamId).toBe(championship[0].awayTeamId);
+    await finalizeWeek({ season: SEASON, week: 16, leagueIds: [leagueId], force: true });
+    expect(await prisma.matchup.count({
+      where: { leagueId, season: SEASON, playoffRound: "CHAMPIONSHIP" },
     })).toBe(2);
   });
 });

@@ -134,6 +134,53 @@ test("lineup saves before kickoff and locks after kickoff", async ({ page, reque
   await expect(lineup.getByLabel("Locked")).toBeVisible();
 });
 
+test("renders a two-week playoff series and consolation on overview and standings", async ({ page }, info) => {
+  await seed("score");
+  await prisma.leagueSettings.update({
+    where: { leagueId: "f5-league" },
+    data: { regularSeasonWeeks: 1, playoffTeams: 2, playoffStartWeek: 15, championshipWeeks: 2, playoffReseed: false, playoffConsolation: true },
+  });
+  for (const suffix of ["a", "b"]) {
+    const id = `f5-consolation-${suffix}`;
+    await prisma.user.upsert({ where: { id }, create: { id, email: `${id}@example.test` }, update: {} });
+    await prisma.team.create({ data: { id, leagueId: "f5-league", userId: id, name: `Consolation Team ${suffix.toUpperCase()}` } });
+  }
+  await prisma.matchup.update({
+    where: { id: "f5-matchup" },
+    data: { homeScore: 10, awayScore: 5, isComplete: true },
+  });
+  await login(page);
+  await page.goto(`${league}/overview`);
+  await page.getByRole("button", { name: "Generate bracket", exact: true }).click();
+  const overview = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
+  await expect(overview.getByRole("heading", { name: /Championship\s*W15–16/ })).toBeVisible();
+  const firstLeg = await prisma.matchup.findFirstOrThrow({
+    where: { leagueId: "f5-league", playoffRound: "CHAMPIONSHIP", week: 15 },
+  });
+  await prisma.matchup.update({
+    where: { id: firstLeg.id },
+    data: { homeScore: 12, awayScore: 7, isComplete: true },
+  });
+  await page.reload();
+  for (const surface of ["overview", "standings"]) {
+    if (surface === "standings") await page.goto(`${league}/standings`);
+    const bracket = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
+    await expect(bracket.getByText(/fixed bracket.*two-week championship.*consolation bracket/)).toBeVisible();
+    await expect(bracket.getByText("In progress", { exact: true })).toBeVisible();
+    await expect(bracket.getByText("12.0", { exact: true })).toBeVisible();
+    const consolation = bracket.getByRole("heading", { name: /Consolation\s*W15/ });
+    await expect(consolation).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+    if (process.env.F5_SCREENSHOTS) {
+      await bracket.screenshot({ path: `${process.env.F5_SCREENSHOTS}/playoffs-${surface}-${info.project.name}.png` });
+    }
+    if (info.project.name === "390px") {
+      await consolation.scrollIntoViewIfNeeded();
+      await expect(consolation).toBeInViewport();
+    }
+  }
+});
+
 test("manager submits a claim and completes a trade without a warm full-player fetch", async ({ page, request }) => {
   await seed("claim");
   await login(page);
