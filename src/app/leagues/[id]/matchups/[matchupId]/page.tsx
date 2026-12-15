@@ -4,6 +4,15 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import ScoreStatusBadge from "@/components/ScoreStatusBadge";
+import {
+  InjuryPill,
+  KickoffByeBadge,
+  ProjectionBadge,
+} from "@/components/players/WeeklyCues";
+import type {
+  WeeklyPlayerCue,
+  WeeklyProjectionSummary,
+} from "@/lib/projections/weekly";
 import { scoreStatus } from "@/lib/realtime/liveScoreState";
 import { useLiveScores } from "@/lib/realtime/useLiveScores";
 
@@ -19,16 +28,20 @@ interface MatchupPlayer {
   name: string;
   position: string;
   nflTeam: string | null;
+  injuryStatus?: string | null;
   lineupSlot: string;
   isStarter: boolean;
   points: number;
   breakdown: BreakdownEntry[];
+  cue?: WeeklyPlayerCue | null;
+  projection?: WeeklyProjectionSummary | null;
 }
 
 interface MatchupSide {
   teamId: string;
   teamName: string;
   players: MatchupPlayer[];
+  projectedStarterTotal?: number | null;
 }
 
 interface MatchupDetail {
@@ -106,6 +119,13 @@ function PlayerRow({
           <span className="text-xs text-gray-400">{expanded ? "−" : "+"}</span>
         </span>
       </button>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <InjuryPill status={player.injuryStatus ?? player.cue?.injuryStatus} />
+        <KickoffByeBadge cue={player.cue} />
+      </div>
+      <div className="mt-1">
+        <ProjectionBadge projection={player.projection} />
+      </div>
       {expanded && (
         <div className="mt-3 border-t border-gray-200 pt-3 dark:border-gray-700">
           {player.breakdown.length === 0 ? (
@@ -142,7 +162,14 @@ function TeamColumn({ side, score }: { side: MatchupSide; score: number | null }
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">{side.teamName}</h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400">Starting lineup</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Starting lineup
+            {side.projectedStarterTotal != null && (
+              <span className="ml-2 font-medium text-orange-600">
+                · Proj {side.projectedStarterTotal.toFixed(2)}
+              </span>
+            )}
+          </p>
         </div>
         <p className="text-2xl font-bold text-orange-600">{score === null ? "—" : score.toFixed(2)}</p>
       </div>

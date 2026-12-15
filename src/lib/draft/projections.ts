@@ -6,6 +6,7 @@ import {
   type ProjectedPlayerScore,
 } from "@/lib/projections/service";
 import type { ProjectionBasis, ProjectionConfidence } from "@/lib/projections/blend";
+import type { ScoreBreakdownEntry } from "@/lib/scoring/computeScore";
 
 export interface ProjectedRanking {
   externalPlayerId: string;
@@ -30,6 +31,8 @@ export interface ProjectionSummary {
   rawAvgPoints: number | null;
   basis: ProjectionBasis | null;
   confidence: ProjectionConfidence;
+  updatedAt?: string | null;
+  breakdown?: ScoreBreakdownEntry[];
 }
 
 function normalizedPosition(position: string | null | undefined): string | null {
@@ -132,6 +135,8 @@ export async function getProjectedRankings(options: {
           rawAvgPoints: player.rawAvgPoints,
           basis: player.basis,
           confidence: player.confidence,
+          updatedAt: player.updatedAt,
+          breakdown: player.breakdown,
         },
       };
     }),
@@ -170,6 +175,8 @@ export async function attachProjections<T extends { externalPlayerId: string }>(
             rawAvgPoints: projection.rawAvgPoints,
             basis: projection.basis,
             confidence: projection.confidence,
+            updatedAt: projection.updatedAt,
+            breakdown: projection.breakdown,
           }
         : null,
     };

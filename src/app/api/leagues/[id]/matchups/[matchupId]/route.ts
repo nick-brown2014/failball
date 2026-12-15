@@ -9,7 +9,8 @@ import {
   buildMatchupDetail,
   type MatchupDetailSnapshot,
 } from "@/lib/matchup/detail";
-import type { ScorableStats } from "@/lib/scoring/computeScore";
+import { getWeeklyPlayerContexts } from "@/lib/projections/weekly";
+import { roundPoints, type ScorableStats } from "@/lib/scoring/computeScore";
 
 function errorResponse(error: string, code: string, status: number) {
   return NextResponse.json({ error, code }, { status });
@@ -85,21 +86,32 @@ export async function GET(
       }),
       prisma.game.findMany({
         where: { season: matchup.season, week: matchup.week },
-        select: { status: true },
+        select: { homeTeam: true, awayTeam: true, kickoff: true, status: true },
       }),
       getPlayerMap(),
     ]);
 
     const externalPlayerIds = [...new Set(lineups.map((row) => row.externalPlayerId))];
-    const statRows = externalPlayerIds.length === 0
-      ? []
-      : await prisma.playerWeekStats.findMany({
-          where: {
-            season: matchup.season,
-            week: matchup.week,
-            externalPlayerId: { in: externalPlayerIds },
-          },
-        });
+    const [statRows, weeklyContexts] = await Promise.all([
+      externalPlayerIds.length === 0
+        ? Promise.resolve([])
+        : prisma.playerWeekStats.findMany({
+            where: {
+              season: matchup.season,
+              week: matchup.week,
+              externalPlayerId: { in: externalPlayerIds },
+            },
+          }),
+      getWeeklyPlayerContexts({
+        leagueId: id,
+        season: matchup.season,
+        week: matchup.week,
+        externalPlayerIds,
+        playerMap,
+        games,
+        leagueSettings: matchup.league.settings as unknown as Record<string, unknown> | null,
+      }),
+    ]);
     const statsByPlayerId = new Map<string, ScorableStats>(
       statRows.map((row) => [row.externalPlayerId, row as ScorableStats]),
     );
@@ -134,8 +146,33 @@ export async function GET(
       settings: matchup.league.settings ?? {},
     });
 
+    const enrichSide = (side: typeof detail.home) => {
+      const players = side.players.map((player) => {
+        const weekly = weeklyContexts.get(player.externalPlayerId);
+        return {
+          ...player,
+          injuryStatus: weekly?.cue.injuryStatus ?? playerMap.get(player.externalPlayerId)?.injuryStatus ?? null,
+          cue: weekly?.cue ?? null,
+          projection: weekly?.projection ?? null,
+        };
+      });
+      const projectedValues = players
+        .filter((player) => player.isStarter && player.projection?.points != null)
+        .map((player) => player.projection!.points!);
+      return {
+        ...side,
+        players,
+        projectedStarterTotal:
+          projectedValues.length > 0
+            ? roundPoints(projectedValues.reduce((sum, value) => sum + value, 0))
+            : null,
+      };
+    };
+
     return NextResponse.json({
       ...detail,
+      home: enrichSide(detail.home),
+      away: enrichSide(detail.away),
       matchup: { ...detail.matchup, scoreCorrectedAt: matchup.scoreCorrectedAt?.toISOString() ?? null },
       status: matchup.isComplete
         ? "complete"

@@ -53,6 +53,7 @@ export default function LeagueHeader() {
         { label: "League History", href: `${base}/history` },
         { label: "Activity", href: `${base}/activity` },
         { label: "Draft Room", href: `${base}/draft` },
+        { label: "Mock Draft", href: `${base}/draft/mock` },
         { label: "Draft Rankings", href: `${base}/draft/rankings` },
         { label: "Settings", href: `${base}/settings` },
         ...(role === "COMMISSIONER"

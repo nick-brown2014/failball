@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import WatchlistButton from "@/components/players/WatchlistButton";
+import WatchlistCompareDrawer from "@/components/players/WatchlistCompareDrawer";
+import { useWatchlist } from "@/lib/watchlist/useWatchlist";
 
 type Ranking = {
   externalPlayerId: string;
@@ -44,6 +47,9 @@ export default function DraftRankingsPage() {
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [season, setSeason] = useState<number | null>(null);
+  const [watchlistOnly, setWatchlistOnly] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const watchlist = useWatchlist(id);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,7 +92,20 @@ export default function DraftRankingsPage() {
               {sort === "projected" ? "Projected" : "Historical"} Failball points for the {season == null ? "previous" : season} season.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/leagues/${id}/draft/mock`}
+              className="rounded border border-orange-600 px-3 py-2 text-sm font-medium text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/30"
+            >
+              Solo Mock Draft
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="rounded border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+            >
+              Compare Watchlist ({watchlist.entries.length})
+            </button>
             <button onClick={() => { setSort("total"); setPage(1); }} className={`rounded px-3 py-2 text-sm ${sort === "total" ? "bg-orange-600 text-white" : "bg-gray-100 dark:bg-gray-700"}`}>Total</button>
             <button onClick={() => { setSort("avg"); setPage(1); }} className={`rounded px-3 py-2 text-sm ${sort === "avg" ? "bg-orange-600 text-white" : "bg-gray-100 dark:bg-gray-700"}`}>Average</button>
             <button onClick={() => { setSort("projected"); setPage(1); }} className={`rounded px-3 py-2 text-sm ${sort === "projected" ? "bg-orange-600 text-white" : "bg-gray-100 dark:bg-gray-700"}`}>Projected</button>
@@ -102,6 +121,18 @@ export default function DraftRankingsPage() {
               {POSITIONS.map((item) => (
                 <button key={item} onClick={() => { setPosition(item); setPage(1); }} className={`rounded px-2 py-1 text-xs ${position === item ? "bg-orange-600 text-white" : "bg-gray-100 dark:bg-gray-700"}`}>{item}</button>
               ))}
+              <button
+                type="button"
+                aria-pressed={watchlistOnly}
+                onClick={() => setWatchlistOnly((current) => !current)}
+                className={`rounded border px-2 py-1 text-xs font-medium ${
+                  watchlistOnly
+                    ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200"
+                    : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                }`}
+              >
+                {watchlistOnly ? "★ Watchlist only" : "☆ Watchlist"}
+              </button>
             </div>
           </div>
           {error && <div className="m-4 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-700">{error}</div>}
@@ -112,10 +143,24 @@ export default function DraftRankingsPage() {
                   <tr><th className="px-4 py-3">Player</th><th className="px-4 py-3">Pos</th><th className="px-4 py-3">Weeks</th><th className="px-4 py-3">Total</th><th className="px-4 py-3">Avg</th><th className="px-4 py-3">Proj total</th><th className="px-4 py-3">Proj avg</th><th className="px-4 py-3">Best / worst</th></tr>
                 </thead>
                 <tbody>
-                  {players.map((player) => (
+                  {players
+                    .filter((player) => !watchlistOnly || watchlist.isWatched(player.externalPlayerId))
+                    .map((player) => (
                     <tr key={player.externalPlayerId} className="border-t border-gray-100 dark:border-gray-700">
                       <td colSpan={8} className="p-0">
-                        <button onClick={() => setExpanded(expanded === player.externalPlayerId ? null : player.externalPlayerId)} className="grid w-full grid-cols-[minmax(12rem,2fr)_4rem_5rem_6rem_6rem_6rem_6rem_8rem] items-center text-left hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                        <div className="flex items-center">
+                          <div className="pl-3">
+                            <WatchlistButton
+                              watched={watchlist.isWatched(player.externalPlayerId)}
+                              busy={watchlist.busyId === player.externalPlayerId}
+                              playerName={player.fullName}
+                              compact
+                              onToggle={() => {
+                                void watchlist.toggleWatchlist(player.externalPlayerId);
+                              }}
+                            />
+                          </div>
+                          <button onClick={() => setExpanded(expanded === player.externalPlayerId ? null : player.externalPlayerId)} className="grid flex-1 grid-cols-[minmax(12rem,2fr)_4rem_5rem_6rem_6rem_6rem_6rem_8rem] items-center text-left hover:bg-gray-50 dark:hover:bg-gray-700/40">
                           <span className="px-4 py-3 font-medium">
                             {player.fullName}<span className="ml-2 text-xs text-gray-500">{player.nflTeam || "FA"}</span>
                             {player.projected && (
@@ -141,6 +186,7 @@ export default function DraftRankingsPage() {
                           <span className="px-4 py-3">{player.projected?.avgPoints == null ? "—" : player.projected.avgPoints.toFixed(2)}</span>
                           <span className="px-4 py-3 text-gray-500">{player.bestWeek == null ? "—" : `${player.bestWeek.toFixed(2)} / ${player.worstWeek?.toFixed(2)}`}</span>
                         </button>
+                        </div>
                         {expanded === player.externalPlayerId && (
                           <div className="bg-gray-50 px-4 pb-4 pt-2 dark:bg-gray-900/40">
                             {player.weeklyPoints && <><div className="mb-2 text-xs font-semibold uppercase text-gray-500">Weekly points</div><div className="flex flex-wrap gap-2">{player.weeklyPoints.map((week) => <span key={week.week} className="rounded bg-white px-2 py-1 text-xs shadow-sm dark:bg-gray-800">W{week.week}: {week.points.toFixed(2)}</span>)}</div></>}
@@ -165,6 +211,16 @@ export default function DraftRankingsPage() {
             </div>
           </div>
         </section>
+        {compareOpen && (
+          <WatchlistCompareDrawer
+            entries={watchlist.entries}
+            busyId={watchlist.busyId}
+            onRemove={(externalPlayerId) => {
+              void watchlist.toggleWatchlist(externalPlayerId);
+            }}
+            onClose={() => setCompareOpen(false)}
+          />
+        )}
       </main>
     </div>
   );

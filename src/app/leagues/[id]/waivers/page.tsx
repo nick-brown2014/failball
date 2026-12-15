@@ -4,6 +4,18 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { formatWaiverClear, waiverAvailabilityLabel, type WaiverAvailability } from "@/lib/waivers/display";
+import WatchlistButton from "@/components/players/WatchlistButton";
+import WatchlistCompareDrawer from "@/components/players/WatchlistCompareDrawer";
+import {
+  InjuryPill,
+  KickoffByeBadge,
+  ProjectionBadge,
+} from "@/components/players/WeeklyCues";
+import { useWatchlist } from "@/lib/watchlist/useWatchlist";
+import type {
+  WeeklyPlayerCue,
+  WeeklyProjectionSummary,
+} from "@/lib/projections/weekly";
 
 interface Player {
   externalPlayerId: string;
@@ -13,7 +25,11 @@ interface Player {
   injuryStatus: string | null;
 }
 
-type WaiverPlayer = Player & { eligibility: WaiverAvailability };
+type WaiverPlayer = Player & {
+  eligibility: WaiverAvailability;
+  cue?: WeeklyPlayerCue | null;
+  projection?: WeeklyProjectionSummary | null;
+};
 
 interface Claim {
   id: string;
@@ -75,7 +91,10 @@ export default function WaiversPage() {
   const [players, setPlayers] = useState<WaiverPlayer[]>([]);
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState("");
+  const [watchlistOnly, setWatchlistOnly] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [selected, setSelected] = useState<WaiverPlayer | null>(null);
+  const watchlist = useWatchlist(leagueId);
   const [bid, setBid] = useState("0");
   const [dropId, setDropId] = useState("");
   const [claimPriority, setClaimPriority] = useState("");
@@ -136,6 +155,7 @@ export default function WaiversPage() {
       const search = new URLSearchParams({ page: "1", limit: "25", onWaivers: "1" });
       if (query.trim()) search.set("q", query.trim());
       if (position) search.set("position", position);
+      if (watchlistOnly) search.set("watchlistOnly", "1");
       const response = await fetch(
         `/api/leagues/${leagueId}/free-agents?${search}`,
         { cache: "no-store" },
@@ -148,7 +168,7 @@ export default function WaiversPage() {
     } finally {
       setSearching(false);
     }
-  }, [leagueId, position, query]);
+  }, [leagueId, position, query, watchlistOnly]);
 
   useEffect(() => {
     setQuery(new URLSearchParams(window.location.search).get("q") ?? "");
@@ -340,14 +360,23 @@ export default function WaiversPage() {
         </section>
 
         <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <h2 className="mb-4 text-xl font-semibold">Submit a Claim</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold">Submit a Claim</h2>
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+            >
+              Compare Watchlist ({watchlist.entries.length})
+            </button>
+          </div>
           {!data.team ? (
             <p className="text-gray-600 dark:text-gray-400">
               You do not have a team in this league.
             </p>
           ) : (
             <>
-              <div className="grid gap-3 md:grid-cols-[1fr_180px]">
+              <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -366,43 +395,78 @@ export default function WaiversPage() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  aria-pressed={watchlistOnly}
+                  onClick={() => setWatchlistOnly((current) => !current)}
+                  className={`rounded-md border px-3 py-2 text-sm font-medium ${
+                    watchlistOnly
+                      ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200"
+                      : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+                  }`}
+                >
+                  {watchlistOnly ? "★ Watchlist only" : "☆ Watchlist"}
+                </button>
               </div>
 
               <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
                 {searching ? "Searching..." : `${players.length} players shown`}
               </p>
-              <ul className="mt-2 max-h-72 divide-y overflow-y-auto dark:divide-gray-700">
+              <ul className="mt-2 max-h-80 divide-y overflow-y-auto dark:divide-gray-700">
                 {players.map((player) => (
                   <li
                     key={player.externalPlayerId}
-                    className="flex items-center justify-between gap-4 py-2"
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5"
                   >
-                    <div className="min-w-0">
-                      <p className="font-medium">{player.fullName}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium">
+                          <Link
+                            href={`/players/${player.externalPlayerId}`}
+                            className="hover:text-orange-600"
+                          >
+                            {player.fullName}
+                          </Link>
+                        </p>
+                        <InjuryPill status={player.injuryStatus} />
+                        <KickoffByeBadge cue={player.cue} />
+                      </div>
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {player.position} &bull; {player.nflTeam || "FA"}
-                        {player.injuryStatus ? ` \u2022 ${player.injuryStatus}` : ""}
                       </p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                      <div className="mt-1">
+                        <ProjectionBadge projection={player.projection} />
+                      </div>
+                      <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
                         {waiverAvailabilityLabel(player.eligibility, data.timeZone)}
                       </p>
                     </div>
-                    <button
-                      onClick={() => {
-                        setSelected(player);
-                        setActionError("");
-                        setMessage("");
-                      }}
-                      className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                        selected?.externalPlayerId === player.externalPlayerId
-                          ? "bg-orange-700 text-white"
-                          : "bg-orange-600 text-white hover:bg-orange-700"
-                      }`}
-                    >
-                      {selected?.externalPlayerId === player.externalPlayerId
-                        ? "Selected"
-                        : "Select"}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <WatchlistButton
+                        watched={watchlist.isWatched(player.externalPlayerId)}
+                        busy={watchlist.busyId === player.externalPlayerId}
+                        playerName={player.fullName}
+                        onToggle={() => {
+                          void watchlist.toggleWatchlist(player.externalPlayerId);
+                        }}
+                      />
+                      <button
+                        onClick={() => {
+                          setSelected(player);
+                          setActionError("");
+                          setMessage("");
+                        }}
+                        className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                          selected?.externalPlayerId === player.externalPlayerId
+                            ? "bg-orange-700 text-white"
+                            : "bg-orange-600 text-white hover:bg-orange-700"
+                        }`}
+                      >
+                        {selected?.externalPlayerId === player.externalPlayerId
+                          ? "Selected"
+                          : "Select"}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -578,6 +642,17 @@ export default function WaiversPage() {
             </ul>
           )}
         </section>
+        {compareOpen && (
+          <WatchlistCompareDrawer
+            entries={watchlist.entries}
+            timeZone={data.timeZone}
+            busyId={watchlist.busyId}
+            onRemove={(externalPlayerId) => {
+              void watchlist.toggleWatchlist(externalPlayerId);
+            }}
+            onClose={() => setCompareOpen(false)}
+          />
+        )}
       </main>
     </div>
   );

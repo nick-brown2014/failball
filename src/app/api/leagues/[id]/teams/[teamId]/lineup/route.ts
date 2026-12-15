@@ -13,6 +13,8 @@ import {
   type LineupRosterRow,
 } from "@/lib/lineup/logic";
 import { isStartingSlot, replaceTeamLineup, syncTeamLineup } from "@/lib/lineup/service";
+import { getWeeklyPlayerContexts } from "@/lib/projections/weekly";
+import { roundPoints } from "@/lib/scoring/computeScore";
 
 const slots = Object.values(LineupSlot);
 
@@ -76,11 +78,32 @@ export async function GET(
       getPlayerMap(),
     ]);
     const lockedIds = lockedPlayerIds(snapshots.map((row) => row.externalPlayerId), playerMap, games);
-    const enriched = snapshots.map((row) => ({
-      ...row,
-      player: playerMap.get(row.externalPlayerId) ?? null,
-      locked: lockedIds.has(row.externalPlayerId),
-    }));
+    const weeklyContexts = await getWeeklyPlayerContexts({
+      leagueId: id,
+      season: context.team.league.season,
+      week,
+      externalPlayerIds: snapshots.map((row) => row.externalPlayerId),
+      playerMap,
+      games,
+      leagueSettings: settings as unknown as Record<string, unknown> | null,
+    });
+    const enriched = snapshots.map((row) => {
+      const weekly = weeklyContexts.get(row.externalPlayerId);
+      return {
+        ...row,
+        player: playerMap.get(row.externalPlayerId) ?? null,
+        locked: lockedIds.has(row.externalPlayerId),
+        cue: weekly?.cue ?? null,
+        projection: weekly?.projection ?? null,
+      };
+    });
+    const starterProjectedPoints = enriched
+      .filter((row) => isStartingSlot(row.slot) && row.projection?.points != null)
+      .map((row) => row.projection!.points!);
+    const projectedStarterTotal =
+      starterProjectedPoints.length > 0
+        ? roundPoints(starterProjectedPoints.reduce((sum, value) => sum + value, 0))
+        : null;
     const bySlot = Object.fromEntries(slots.map((slot) => [slot, enriched.filter((row) => row.slot === slot)]));
     return NextResponse.json({
       team: { id: context.team.id, name: context.team.name, league: context.team.league },
@@ -90,6 +113,7 @@ export async function GET(
       role: context.membership.role,
       canEdit: context.team.userId === context.user.id || context.membership.role === "COMMISSIONER",
       weekLocked: matchup?.isComplete ?? false,
+      projectedStarterTotal,
       settings: settings
         ? {
             qbSlots: settings.qbSlots, rbSlots: settings.rbSlots, wrSlots: settings.wrSlots,
