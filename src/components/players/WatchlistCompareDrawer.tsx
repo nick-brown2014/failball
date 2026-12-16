@@ -30,12 +30,12 @@ export default function WatchlistCompareDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="ui-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="watchlist-compare-title"
     >
-      <div className="max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+      <div className="ui-modal w-full max-w-4xl p-6">
         <div className="flex items-start justify-between gap-4 border-b border-gray-200 pb-4 dark:border-gray-700">
           <div>
             <h2 id="watchlist-compare-title" className="text-xl font-bold">

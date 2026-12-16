@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button, Input } from "../ui";
 
 interface EditTeamModalProps {
   leagueId: string;
@@ -71,14 +72,14 @@ export default function EditTeamModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="ui-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Edit team information"
-        className="w-full max-w-md rounded-lg bg-white p-6 text-slate-700 shadow-xl dark:bg-gray-800 dark:text-slate-100"
+        className="ui-modal w-full max-w-md p-6 text-ink"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -96,20 +97,19 @@ export default function EditTeamModal({
         <form onSubmit={save} className="space-y-4">
           <label className="block">
             <span className="text-sm font-medium">Team name</span>
-            <input
+            <Input
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={50}
-              className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+              className="mt-1"
             />
           </label>
-          <button
+          <Button
             type="submit"
             disabled={saving}
-            className="rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save"}
-          </button>
+          </Button>
         </form>
         <div className="mt-6 border-t pt-5 dark:border-gray-700">
           <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Account</h3>

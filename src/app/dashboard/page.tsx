@@ -4,6 +4,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navigation from "@/components/Navigation";
+import { Badge, Button, Card, EmptyState, Input } from "@/components/ui";
 
 interface UserData {
   id: string;
@@ -203,36 +204,40 @@ export default function Dashboard() {
   return (
     <div className="font-sans min-h-screen w-full">
       <Navigation />
-      <main className="container mx-auto px-4 py-8 max-w-6xl">
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <div className="flex items-center gap-4">
-            <Link href="/inbox" className="text-sm font-medium text-orange-600 hover:text-orange-500">Action inbox</Link>
-            <button
+      <main className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-8 lg:grid-cols-3 lg:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-5 border-b border-line pb-8 lg:col-span-3">
+          <div>
+            <p className="ui-eyebrow mb-3">Sunday blooper reel / Your clubhouse</p>
+            <h1 className="text-4xl font-extrabold md:text-5xl">Dashboard</h1>
+            <p className="mt-3 text-sm text-muted">Bad football. Great company. Your leagues start here.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/inbox" className="ui-button ui-button-primary">Action inbox <span aria-hidden="true">↗</span></Link>
+            <Button variant="ghost"
               onClick={() => signOut({ callbackUrl: "/" })}
-              className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700"
             >
               Sign Out
-            </button>
+            </Button>
           </div>
         </div>
 
         {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+          <div role="alert" className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded lg:col-span-3">
             {error}
           </div>
         )}
 
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 mb-6">
+        <Card className="min-w-0 self-start p-5 lg:col-start-3 lg:row-start-2">
+          <p className="ui-eyebrow mb-5">Manager profile</p>
           <div className="mb-4">
             {isEditingName ? (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xl font-semibold">Welcome,</span>
-                <input
+                <Input
                   type="text"
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
-                  className="px-3 py-1 text-xl font-semibold border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 dark:bg-gray-700"
+                  className="text-lg font-semibold"
                   disabled={isSavingName}
                   autoFocus
                   onKeyDown={(e) => {
@@ -240,27 +245,25 @@ export default function Dashboard() {
                     if (e.key === "Escape") handleCancelEditing();
                   }}
                 />
-                <button
+                <Button
                   onClick={handleSaveName}
                   disabled={isSavingName}
-                  className="px-3 py-1 text-sm font-medium text-white bg-orange-600 rounded-md hover:bg-orange-700 disabled:opacity-50"
                 >
                   {isSavingName ? "Saving..." : "Save"}
-                </button>
-                <button
+                </Button>
+                <Button variant="secondary"
                   onClick={handleCancelEditing}
                   disabled={isSavingName}
-                  className="px-3 py-1 text-sm font-medium text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-semibold">Welcome, {displayName}!</h2>
+              <div className="flex items-start gap-2">
+                <h2 className="min-w-0 break-words text-xl font-semibold">Welcome, {displayName}!</h2>
                 <button
                   onClick={handleStartEditing}
-                  className="p-1 text-gray-400 hover:text-orange-600 transition-colors"
+                  className="flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-subtle"
                   title="Edit name"
                 >
                   <svg
@@ -283,7 +286,7 @@ export default function Dashboard() {
           </div>
 
           {displayData && (
-            <div className="space-y-2 text-gray-600 dark:text-gray-300">
+            <div className="space-y-2 break-words text-sm text-muted">
               <p>
                 <span className="font-medium">Email:</span> {displayData.email}
               </p>
@@ -319,69 +322,66 @@ export default function Dashboard() {
               Reset password
             </Link>
           </div>
-        </div>
+        </Card>
 
-        <div className="grid md:grid-cols-2 gap-6 mb-6">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Your Leagues</h2>
+        <div className="grid min-w-0 content-start gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-2">
+          <Card className="min-w-0 p-5 sm:p-6">
+            <div className="mb-5 flex items-center justify-between gap-2">
+              <h2 className="text-xl font-bold">Your Leagues</h2>
+              <span className="score text-sm text-muted">{String(displayData.memberships.length).padStart(2, "0")}</span>
+            </div>
             {displayData?.memberships && displayData.memberships.length > 0 ? (
               <ul className="space-y-2">
                 {displayData.memberships.map((membership) => (
                   <a
                     href={`/leagues/${membership.league.id}`}
                     key={membership.id}
-                    className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded"
+                    className="group flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-background p-4 hover:border-link"
                   >
-                    <div>
-                      <span className="font-medium">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <span className="block break-words font-semibold">
                         {membership.league.name}
                       </span>
-                      <span className="text-sm text-gray-500 dark:text-gray-400 ml-2">
-                        ({membership.league.season})
+                      <span className="mt-1 block text-xs text-muted">
+                        Season {membership.league.season}
                       </span>
                     </div>
-                    <span
-                      className={`text-xs px-2 py-1 rounded ${
-                        membership.role === "COMMISSIONER"
-                          ? "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200"
-                          : "bg-gray-100 text-gray-600 dark:bg-gray-600 dark:text-gray-300"
-                      }`}
-                    >
+                    <Badge tone={membership.role === "COMMISSIONER" ? "provisional" : "scheduled"}>
                       {membership.role}
-                    </span>
+                    </Badge>
                   </a>
                 ))}
               </ul>
             ) : (
-              <p className="text-gray-500 dark:text-gray-400">
+              <EmptyState>
                 You haven&apos;t joined any leagues yet.
-              </p>
+              </EmptyState>
             )}
             <a
               href="/leagues/join"
-              className="mt-4 block w-full py-2 px-4 text-center border border-orange-600 text-orange-600 rounded-md hover:bg-orange-50 dark:hover:bg-gray-700"
+              className="ui-button ui-button-secondary mt-5 w-full"
             >
               Join or Create a League
             </a>
-          </div>
+          </Card>
 
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
-            <h2 className="text-xl font-semibold mb-4">Your Teams</h2>
+          <Card className="min-w-0 p-5 sm:p-6">
+            <h2 className="text-xl font-bold mb-5">Your Teams</h2>
             {displayData?.teams && displayData.teams.length > 0 ? (
               <ul className="space-y-2">
                 {displayData.teams.map((team) => (
                   <li
                     key={team.id}
-                    className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-4"
                   >
-                    <span className="font-medium">{team.name}</span>
-                    <span className="flex items-center gap-3">
-                      <span className="text-sm text-gray-500 dark:text-gray-400">
+                    <span className="min-w-0 break-words font-semibold">{team.name}</span>
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="min-w-0 break-words text-xs text-muted">
                         {team.league.name}
                       </span>
                       <Link
                         href={`/leagues/${team.league.id}/teams/${team.id}`}
-                        className="text-sm text-orange-600 hover:text-orange-500"
+                        className="ui-button ui-button-secondary shrink-0"
                       >
                         Roster
                       </Link>
@@ -390,11 +390,11 @@ export default function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="text-gray-500 dark:text-gray-400">
+              <EmptyState>
                 You don&apos;t have any teams yet.
-              </p>
+              </EmptyState>
             )}
-          </div>
+          </Card>
         </div>
       </main>
     </div>

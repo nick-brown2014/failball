@@ -460,7 +460,7 @@ export default function DraftPage() {
                         <span className="ml-2 rounded bg-amber-500 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase text-gray-900">Auto</span>
                       )}
                     </h2>
-                    <p className="text-xs text-gray-300">
+                    <p className="text-xs text-inverse-muted">
                       Round {state.draft.currentRound} · Pick {state.draft.currentPick}
                     </p>
                   </div>
@@ -468,7 +468,7 @@ export default function DraftPage() {
                     <button
                       disabled={!isYourTurn || !selected || draftedIds.has(selected.externalPlayerId) || busy}
                       onClick={makePick}
-                      className="rounded bg-orange-600 px-4 py-2 text-sm font-bold hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="ui-button ui-button-primary disabled:opacity-40"
                     >
                       {isYourTurn ? (selected ? `Draft ${selected.fullName}` : "Select a player") : "Waiting for your turn"}
                     </button>
@@ -522,17 +522,17 @@ export default function DraftPage() {
                                   : "border-gray-700 bg-gray-800/40"
                           }`}
                         >
-                          <div className="flex items-center justify-between text-[10px] uppercase tracking-wide text-gray-400">
+                          <div className="flex items-center justify-between text-[10px] uppercase tracking-wide text-inverse-muted">
                             <span>R{entry.round} · P{entry.pickInRound}</span>
                             <span>#{entry.pickNumber}</span>
                           </div>
-                          <div className="flex items-center gap-1 text-xs font-semibold text-gray-200">
+                          <div className="flex items-center gap-1 text-xs font-semibold text-inverse-muted">
                             <span className="truncate">{entry.team?.teamName ?? "TBD"}</span>
                             {entry.team?.autopickEnabled && !entry.pick && (
                               <span className="shrink-0 rounded bg-amber-500 px-1 text-[9px] font-bold uppercase text-gray-900">Auto</span>
                             )}
                           </div>
-                          <div className={`truncate text-xs ${entry.pick ? "text-orange-300" : isMyUpcoming ? "text-orange-200" : "text-gray-500"}`}>
+                          <div className={`truncate text-xs ${entry.pick ? "text-orange-300" : isMyUpcoming ? "text-orange-200" : "text-inverse-muted"}`}>
                             {entry.pick
                               ? `${entry.pick.player?.fullName ?? entry.pick.externalPlayerId}${entry.pick.autopick ? " (Auto)" : ""}`
                               : isCurrent

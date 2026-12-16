@@ -472,7 +472,7 @@ export default function MockDraftPage() {
           <div className="mt-6 space-y-6">
             <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-slate-900 p-4 text-white">
               <div>
-                <p className="text-xs uppercase tracking-wide text-slate-300">
+                <p className="text-xs uppercase tracking-wide text-inverse-muted">
                   Round {state.currentRound} of {state.config.totalRounds} · Pick #{state.currentPick}
                 </p>
                 <p className="mt-0.5 text-lg font-bold">
@@ -483,14 +483,14 @@ export default function MockDraftPage() {
                 <button
                   type="button"
                   onClick={handleAutopick}
-                  className="rounded bg-slate-700 px-3 py-2 text-sm font-medium hover:bg-slate-600"
+                  className="rounded bg-inverse-raised px-3 py-2 text-sm font-medium hover:bg-slate-600"
                 >
                   Autopick for me
                 </button>
                 <button
                   type="button"
                   onClick={handleSimRemaining}
-                  className="rounded bg-orange-600 px-3 py-2 text-sm font-semibold hover:bg-orange-700"
+                  className="ui-button ui-button-primary"
                 >
                   Sim remaining picks
                 </button>

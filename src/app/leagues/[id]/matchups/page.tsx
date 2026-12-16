@@ -213,7 +213,7 @@ function Matchups({ leagueId }: { leagueId: string }) {
                 <Link
                   key={matchup.id}
                   href={`/leagues/${leagueId}/matchups/${matchup.id}`}
-                  className="block rounded-lg bg-white p-5 shadow-lg hover:ring-1 hover:ring-orange-300 dark:bg-gray-800"
+                  className="ui-card block p-5 hover:ring-1 hover:ring-link"
                 >
                   <div className="mb-4 flex items-center justify-between text-xs uppercase tracking-wide text-gray-500">
                     <ScoreStatusBadge {...badge} />
@@ -256,12 +256,12 @@ function TeamSide({
   align: "left" | "right";
 }) {
   return (
-    <div className={`rounded-md p-2 ${isViewer ? "bg-orange-50 ring-1 ring-orange-300 dark:bg-orange-900/20" : ""} ${align === "right" ? "text-right" : "text-left"}`}>
-      <div className="font-semibold">
+    <div className={`min-w-0 rounded-md p-2 ${isViewer ? "bg-orange-50 ring-1 ring-orange-300 dark:bg-orange-900/20" : ""} ${align === "right" ? "text-right" : "text-left"}`}>
+      <div className="break-words font-semibold">
         {team.name}
         {isViewer && <span className="ml-2 text-xs font-normal text-orange-600">(You)</span>}
       </div>
-      <div className="mt-1 text-2xl font-bold">{score === null ? "—" : score.toFixed(2)}</div>
+      <div className="score mt-1 text-2xl font-bold">{score === null ? "—" : score.toFixed(2)}</div>
     </div>
   );
 }

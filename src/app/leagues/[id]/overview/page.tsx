@@ -395,10 +395,11 @@ export default function LeaguePage() {
 
   return (
     <div className="font-sans min-h-screen w-full">
-      <main className="container mx-auto px-4 py-8 max-w-6xl">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
         <div className="flex flex-wrap justify-between items-end gap-4 mb-8">
           <div>
-            <h1 className="text-3xl font-bold">{league.name}</h1>
+            <p className="ui-eyebrow mb-2">The league office</p>
+            <h1 className="text-3xl font-extrabold">{league.name}</h1>
             <p className="text-gray-600 dark:text-gray-400">
               Season {league.season} &bull; {league.maxTeams} Teams
             </p>
@@ -408,7 +409,7 @@ export default function LeaguePage() {
               <div>
                 <button
                   onClick={createInvite}
-                  className="px-4 py-2 text-white bg-orange-600 rounded-md hover:bg-orange-700"
+                  className="ui-button ui-button-primary"
                 >
                   Invite
                 </button>
@@ -444,7 +445,7 @@ export default function LeaguePage() {
         )}
 
         {onboardingSteps && (
-          <section aria-labelledby="preseason-checklist" className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <section aria-labelledby="preseason-checklist" className="ui-card mb-6 p-5 sm:p-6">
             <h2 id="preseason-checklist" className="mb-4 text-xl font-semibold">Preseason checklist</h2>
             <ol className="space-y-3">
               {onboardingSteps.map(({ label, complete, description, action }) => (
@@ -472,7 +473,7 @@ export default function LeaguePage() {
         )}
 
         {canRollOver && (
-          <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <section className="ui-card mb-6 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-xl font-semibold">Season</h2>
@@ -502,7 +503,7 @@ export default function LeaguePage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+          <div className="ui-card min-w-0 p-5 sm:p-6 lg:col-span-2">
             <h2 className="text-xl font-semibold mb-4">League Standings</h2>
             {schedule?.standingsStatus === "NOT_STARTED" && <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">Rankings begin after the first completed matchup.</p>}
             <div className="overflow-x-auto">
@@ -762,7 +763,7 @@ export default function LeaguePage() {
         </div>
 
         {!playoffBracket && role === "COMMISSIONER" && (
-          <section className="mt-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <section className="ui-card mt-6 min-w-0 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-semibold">Playoffs</h2>
@@ -791,7 +792,7 @@ export default function LeaguePage() {
         )}
 
         {playoffBracket && (
-          <section className="mt-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <section className="ui-card mt-6 min-w-0 p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-xl font-semibold">Playoffs</h2>
