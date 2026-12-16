@@ -33,6 +33,37 @@ test.afterEach(async () => {
 
 test.afterAll(async () => prisma.$disconnect());
 
+test("shows division leaders and overall standings without widening the mobile page", async ({ page }, info) => {
+  await seed("score");
+  const division = await prisma.division.create({
+    data: { leagueId: "f5-league", name: "East" },
+  });
+  await prisma.team.update({ where: { id: "f5-home" }, data: { divisionId: division.id } });
+
+  await login(page);
+  await page.goto(`${league}/standings`);
+  const mobile = info.project.name === "390px";
+  const standings = mobile ? "list" : "table";
+  await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
+  const east = page.getByRole(standings, { name: "East standings" });
+  await expect(east.getByText("DIV", { exact: true })).toBeVisible();
+  await expect(east.getByText("PF", { exact: true })).toBeInViewport();
+  await expect(east.getByText("PA", { exact: true })).toBeInViewport();
+  const unassigned = page.getByRole(standings, { name: "No Division standings" });
+  await expect(unassigned.getByText(opponent, { exact: true })).toBeVisible();
+  await expect(unassigned.getByText("DIV", { exact: true })).toHaveCount(0);
+  const overall = page.getByRole(standings, { name: "Overall standings" });
+  await expect(overall.getByText("Alpha Home Team")).toBeVisible();
+  await expect(overall.getByText(opponent, { exact: true })).toBeVisible();
+  if (mobile) {
+    await expect(east.getByRole("link", { name: "Alpha Home Team" })).toHaveAttribute("href", ownTeam);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  }
+  if (process.env.F5_SCREENSHOTS) {
+    await page.screenshot({ path: `${process.env.F5_SCREENSHOTS}/divisions-${info.project.name}.png`, fullPage: true });
+  }
+});
+
 test("manager joins and both teams draft", async ({ page, context }) => {
   await seed("join");
   const owner = await context.browser()!.newContext({

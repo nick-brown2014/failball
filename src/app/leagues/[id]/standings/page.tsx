@@ -14,12 +14,22 @@ interface StandingsRow {
   ties: number;
   pointsFor: number;
   pointsAgainst: number;
+  divisionId: string | null;
+  isDivisionWinner: boolean;
   user: { id: string; name: string | null; email: string };
+}
+
+interface DivisionStandings {
+  divisionId: string | null;
+  name: string | null;
+  teams: StandingsRow[];
 }
 
 interface ScheduleData {
   season: number;
   standings: StandingsRow[];
+  divisions: Array<{ id: string; name: string }>;
+  divisionStandings: DivisionStandings[];
 }
 
 interface LeagueData {
@@ -105,6 +115,8 @@ export default function StandingsPage() {
     );
   }
 
+  const hasDivisions = (schedule.divisions?.length ?? 0) > 0;
+
   return (
     <div className="min-h-screen w-full font-sans">
       <main className="mx-auto max-w-6xl px-4 py-8">
@@ -119,78 +131,144 @@ export default function StandingsPage() {
             {error}
           </div>
         )}
-        <ul aria-label="Standings" className="space-y-3 md:hidden">
-          {schedule.standings.map((team) => {
-            const isViewer = team.user.id === userId;
-            return (
-              <li key={team.teamId} className={`rounded-lg p-4 shadow-sm ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : "bg-white dark:bg-gray-800"}`}>
-                <div className="flex items-start gap-3">
-                  <span className="font-semibold">#{team.rank}</span>
-                  <div className="min-w-0 flex-1 break-words">
-                    <Link href={`/leagues/${params.id}/teams/${team.teamId}`} className="font-semibold text-orange-600 hover:text-orange-500">
-                      {team.name}
-                    </Link>
-                    {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
-                    <p className="text-sm text-gray-600 dark:text-gray-400">{team.user.name || team.user.email}</p>
-                  </div>
-                </div>
-                <dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-sm dark:border-gray-700">
-                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">W–L–T</dt><dd>{team.wins}–{team.losses}–{team.ties}</dd></div>
-                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">PF</dt><dd>{Number(team.pointsFor).toFixed(1)}</dd></div>
-                  <div><dt className="text-xs text-gray-500 dark:text-gray-400">PA</dt><dd>{Number(team.pointsAgainst).toFixed(1)}</dd></div>
-                </dl>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="hidden overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800 md:block">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b dark:border-gray-700">
-                <th className="px-2 py-3 text-left">Rank</th>
-                <th className="px-2 py-3 text-left">Team</th>
-                <th className="px-2 py-3 text-left">Owner</th>
-                <th className="px-2 py-3 text-center">W</th>
-                <th className="px-2 py-3 text-center">L</th>
-                <th className="px-2 py-3 text-center">T</th>
-                <th className="px-2 py-3 text-right">PF</th>
-                <th className="px-2 py-3 text-right">PA</th>
-                <th className="px-2 py-3 text-right">Roster</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedule.standings.map((team) => {
-                const isViewer = team.user.id === userId;
-                return (
-                  <tr
-                    key={team.teamId}
-                    className={`border-b dark:border-gray-700 ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : ""}`}
-                  >
-                    <td className="px-2 py-3 font-medium">{team.rank}</td>
-                    <td className="px-2 py-3 font-medium">
-                      {team.name}
-                      {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
-                    </td>
-                    <td className="px-2 py-3 text-gray-600 dark:text-gray-400">
-                      {team.user.name || team.user.email}
-                    </td>
-                    <td className="px-2 py-3 text-center font-medium text-green-600">{team.wins}</td>
-                    <td className="px-2 py-3 text-center font-medium text-red-600">{team.losses}</td>
-                    <td className="px-2 py-3 text-center text-gray-500">{team.ties}</td>
-                    <td className="px-2 py-3 text-right">{Number(team.pointsFor).toFixed(1)}</td>
-                    <td className="px-2 py-3 text-right text-gray-500">{Number(team.pointsAgainst).toFixed(1)}</td>
-                    <td className="px-2 py-3 text-right">
-                      <Link href={`/leagues/${params.id}/teams/${team.teamId}`} className="text-orange-600 hover:text-orange-500">
-                        View
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {hasDivisions ? (
+          <div className="space-y-6">
+            {schedule.divisionStandings.map((group) => (
+              <section key={group.divisionId ?? "unassigned"}>
+                <h2 className="mb-2 text-xl font-semibold">
+                  {group.name ?? "No Division"}
+                </h2>
+                <StandingsGroup
+                  leagueId={params.id}
+                  teams={group.teams}
+                  userId={userId}
+                  label={`${group.name ?? "No Division"} standings`}
+                  showDivisionWinner
+                />
+              </section>
+            ))}
+            <section>
+              <h2 className="mb-2 text-xl font-semibold">Overall</h2>
+              <StandingsGroup
+                leagueId={params.id}
+                teams={schedule.standings}
+                userId={userId}
+                label="Overall standings"
+                showDivisionWinner
+              />
+            </section>
+          </div>
+        ) : (
+          <StandingsGroup
+            leagueId={params.id}
+            teams={schedule.standings}
+            userId={userId}
+          />
+        )}
       </main>
     </div>
+  );
+}
+
+function StandingsGroup({
+  leagueId,
+  teams,
+  userId,
+  label = "Standings",
+  showDivisionWinner = false,
+}: {
+  leagueId: string;
+  teams: StandingsRow[];
+  userId: string;
+  label?: string;
+  showDivisionWinner?: boolean;
+}) {
+  return (
+    <>
+      <ul aria-label={label} className="space-y-3 md:hidden">
+        {teams.map((team) => {
+          const isViewer = team.user.id === userId;
+          return (
+            <li key={team.teamId} className={`rounded-lg p-4 shadow-sm ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : "bg-white dark:bg-gray-800"}`}>
+              <div className="flex items-start gap-3">
+                <span className="font-semibold">#{team.rank}</span>
+                <div className="min-w-0 flex-1 break-words">
+                  <Link href={`/leagues/${leagueId}/teams/${team.teamId}`} className="font-semibold text-orange-600 hover:text-orange-500">
+                    {team.name}
+                  </Link>
+                  {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
+                  {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
+                  <p className="text-sm text-gray-600 dark:text-gray-400">{team.user.name || team.user.email}</p>
+                </div>
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-sm dark:border-gray-700">
+                <div><dt className="text-xs text-gray-500 dark:text-gray-400">W–L–T</dt><dd>{team.wins}–{team.losses}–{team.ties}</dd></div>
+                <div><dt className="text-xs text-gray-500 dark:text-gray-400">PF</dt><dd>{Number(team.pointsFor).toFixed(1)}</dd></div>
+                <div><dt className="text-xs text-gray-500 dark:text-gray-400">PA</dt><dd>{Number(team.pointsAgainst).toFixed(1)}</dd></div>
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800 md:block">
+        <table aria-label={label} className="w-full text-sm">
+          <thead>
+            <tr className="border-b dark:border-gray-700">
+              <th className="px-2 py-3 text-left">Rank</th>
+              <th className="px-2 py-3 text-left">Team</th>
+              <th className="px-2 py-3 text-left">Owner</th>
+              <th className="px-2 py-3 text-center">W</th>
+              <th className="px-2 py-3 text-center">L</th>
+              <th className="px-2 py-3 text-center">T</th>
+              <th className="px-2 py-3 text-right">PF</th>
+              <th className="px-2 py-3 text-right">PA</th>
+              <th className="px-2 py-3 text-right">Roster</th>
+            </tr>
+          </thead>
+          <tbody>
+            {teams.map((team) => {
+              const isViewer = team.user.id === userId;
+              return (
+                <tr
+                  key={team.teamId}
+                  className={`border-b dark:border-gray-700 ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : ""}`}
+                >
+                  <td className="px-2 py-3 font-medium">{team.rank}</td>
+                  <td className="px-2 py-3 font-medium">
+                    {team.name}
+                    {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
+                    {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
+                  </td>
+                  <td className="px-2 py-3 text-gray-600 dark:text-gray-400">
+                    {team.user.name || team.user.email}
+                  </td>
+                  <td className="px-2 py-3 text-center font-medium text-green-600">{team.wins}</td>
+                  <td className="px-2 py-3 text-center font-medium text-red-600">{team.losses}</td>
+                  <td className="px-2 py-3 text-center text-gray-500">{team.ties}</td>
+                  <td className="px-2 py-3 text-right">{Number(team.pointsFor).toFixed(1)}</td>
+                  <td className="px-2 py-3 text-right text-gray-500">{Number(team.pointsAgainst).toFixed(1)}</td>
+                  <td className="px-2 py-3 text-right">
+                    <Link href={`/leagues/${leagueId}/teams/${team.teamId}`} className="text-orange-600 hover:text-orange-500">
+                      View
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function DivisionLeaderBadge() {
+  return (
+    <span
+      title="Division leader"
+      className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-300"
+    >
+      DIV
+    </span>
   );
 }
