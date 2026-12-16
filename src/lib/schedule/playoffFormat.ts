@@ -3,6 +3,10 @@
  * This module must stay free of Prisma so it can run in the browser.
  */
 
+export function isSupportedPlayoffTeams(teams: number): boolean {
+  return Number.isInteger(teams) && teams >= 2 && teams <= 8;
+}
+
 /** Smallest power of two that can hold `teams` — the bracket slot count. */
 export function bracketSize(teams: number): number {
   let size = 1;

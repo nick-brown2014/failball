@@ -184,6 +184,10 @@ async function commitDraftPick(
       (autopick && expired ? draft.pickDeadline!.getTime() : now.getTime()) +
       draft.secondsPerPick * 1000,
     );
+    const removedQueue = await tx.draftQueueEntry.findMany({
+      where: { draftId, externalPlayerId },
+      select: { teamId: true, position: true },
+    });
 
     await tx.draft.update({
       where: { id: draftId },
@@ -203,6 +207,8 @@ async function commitDraftPick(
         pickNumber: draft.currentPick,
         externalPlayerId,
         isAutopick: autopick,
+        pickedAt: now,
+        removedQueue,
       },
     });
     await tx.rosterSlot.create({
@@ -212,6 +218,7 @@ async function commitDraftPick(
         position: player.position,
         slotType,
         acquiredVia: AcquisitionType.DRAFT,
+        acquiredAt: now,
       },
     });
     await tx.draftQueueEntry.deleteMany({ where: { draftId, externalPlayerId } });
@@ -260,6 +267,85 @@ export class DraftServiceError extends Error {
     this.name = "DraftServiceError";
   }
 }
+
+export async function undoDraftPick(input: {
+  leagueId: string;
+  draftId: string;
+  expectedPickId: string;
+  actorId: string;
+  reason: string;
+}) {
+  return prisma.$transaction(async (tx) => {
+    await lockDraft(tx, input.draftId);
+    const membership = await tx.leagueMembership.findUnique({
+      where: { userId_leagueId: { userId: input.actorId, leagueId: input.leagueId } },
+      select: { role: true },
+    });
+    if (membership?.role !== "COMMISSIONER") {
+      throw new DraftServiceError("Only the commissioner may undo a pick", "FORBIDDEN");
+    }
+    const draft = await tx.draft.findFirst({
+      where: { id: input.draftId, leagueId: input.leagueId },
+      include: { league: { select: { season: true } }, picks: { orderBy: { pickNumber: "desc" }, take: 1 } },
+    });
+    const pick = draft?.picks[0];
+    if (!draft || !pick || draft.status === "SCHEDULED" || pick.id !== input.expectedPickId ||
+        pick.pickNumber !== (draft.status === "COMPLETED" ? draft.currentPick : draft.currentPick - 1)) {
+      throw new DraftServiceError("The latest pick changed. Refresh the draft and try again.", "STALE_PICK");
+    }
+    const season = draft.league.season;
+    const [kickoff, completedMatchup] = await Promise.all([
+      tx.game.findFirst({ where: { season, kickoff: { lte: new Date() } }, select: { id: true } }),
+      tx.matchup.findFirst({ where: { leagueId: input.leagueId, season, isComplete: true }, select: { id: true } }),
+    ]);
+    if (kickoff || completedMatchup) {
+      throw new DraftServiceError("Picks cannot be undone after the season starts", "SEASON_STARTED");
+    }
+    const { teamId, externalPlayerId, pickNumber, round } = pick;
+    const roster = await tx.rosterSlot.deleteMany({
+      where: {
+        teamId, externalPlayerId, acquiredVia: AcquisitionType.DRAFT,
+        ...(pick.removedQueue !== null ? { acquiredAt: pick.pickedAt } : {}),
+      },
+    });
+    if (roster.count !== 1) {
+      throw new DraftServiceError("The original draft roster entry is no longer in place", "ROSTER_CHANGED");
+    }
+    await tx.lineupSnapshot.deleteMany({ where: { teamId, season, externalPlayerId } });
+    await tx.draftPick.delete({ where: { id: pick.id } });
+
+    const player = await tx.player.findUnique({
+      where: { externalPlayerId }, select: { fullName: true, active: true, position: true },
+    });
+    if (player?.active && isDraftPosition(player.position) && Array.isArray(pick.removedQueue)) {
+      for (const entry of pick.removedQueue) {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+            typeof entry.teamId !== "string" || typeof entry.position !== "number") continue;
+        const scope = { draftId: draft.id, teamId: entry.teamId };
+        if (!(await tx.draftOrder.findUnique({ where: { draftId_teamId: scope } }))) continue;
+        const queue = await tx.draftQueueEntry.findMany({ where: scope, orderBy: { position: "asc" } });
+        if (queue.length >= MAX_DRAFT_QUEUE_SIZE || queue.some((row) => row.externalPlayerId === externalPlayerId)) continue;
+        const position = queue.some((row) => row.position === entry.position)
+          ? (queue.at(-1)?.position ?? 0) + 1 : entry.position;
+        await tx.draftQueueEntry.create({ data: { ...scope, externalPlayerId, position } });
+      }
+    }
+    await tx.transaction.create({
+      data: {
+        leagueId: input.leagueId, teamId, season, week: 0, externalPlayerId,
+        type: TransactionType.DRAFT, status: TransactionStatus.COMPLETED,
+        action: `Undid draft pick ${pickNumber}: ${player?.fullName ?? externalPlayerId}`,
+        notes: `Commissioner ${input.actorId}; original pick ${pick.id}; reason: ${input.reason}`,
+      },
+    });
+    return tx.draft.update({
+      where: { id: draft.id },
+      data: { status: "PAUSED", currentPick: pickNumber, currentRound: round, pickDeadline: null, completedAt: null },
+    });
+  }, { timeout: 15_000 });
+}
+
+export const MAX_DRAFT_QUEUE_SIZE = 100;
 
 const MAX_AUTOPICKS_PER_SETTLEMENT = 25;
 export async function settleExpiredDraftPicks(draftId: string) {

@@ -1,11 +1,13 @@
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { publishDraftPick } from "@/lib/draft/events";
+import { commissionerError, getCommissioner } from "@/lib/commissioner/guard";
+import { publishDraftPick, publishDraftState } from "@/lib/draft/events";
 import {
   DraftServiceError,
   makeDraftPick,
   settleExpiredDraftPicks,
+  undoDraftPick,
 } from "@/lib/draft/service";
 import { getDraftMember } from "@/lib/draft/state";
 import prisma from "@/lib/prisma";
@@ -30,6 +32,31 @@ const DRAFT_ERROR_STATUS: Record<string, number> = {
   STALE_PICK: 409,
   NOT_ON_CLOCK: 403,
 };
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await params;
+    const auth = await getCommissioner(id);
+    if ("response" in auth) return auth.response;
+    const { draftId, expectedPickId, reason } = (await request.json().catch(() => null)) ?? {};
+    if (typeof draftId !== "string" || !draftId || typeof expectedPickId !== "string" || !expectedPickId ||
+        typeof reason !== "string" || !reason.trim() || reason.trim().length > 500) {
+      return commissionerError("Draft, latest pick, and a reason (up to 500 characters) are required", "VALIDATION_ERROR", 400);
+    }
+    const draft = await undoDraftPick({ leagueId: id, draftId, expectedPickId, reason: reason.trim(), actorId: auth.user.id });
+    publishDraftState({ ...draft, draftId: draft.id });
+    return NextResponse.json({ draft });
+  } catch (error) {
+    if (error instanceof DraftServiceError) {
+      return commissionerError(error.message, error.code, error.code === "FORBIDDEN" ? 403 : 409);
+    }
+    console.error("Undo draft pick error:", error);
+    return commissionerError("Unable to undo draft pick", "INTERNAL_ERROR", 500);
+  }
+}
 
 export async function POST(
   request: NextRequest,

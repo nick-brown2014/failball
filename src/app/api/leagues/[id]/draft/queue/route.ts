@@ -1,11 +1,9 @@
 import { getServerSession } from "next-auth";
 import { NextResponse, type NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { DRAFT_POSITION_ORDER, lockDraft } from "@/lib/draft/service";
+import { DRAFT_POSITION_ORDER, lockDraft, MAX_DRAFT_QUEUE_SIZE } from "@/lib/draft/service";
 import { getDraftMember } from "@/lib/draft/state";
 import prisma from "@/lib/prisma";
-
-const MAX_QUEUE_SIZE = 100;
 
 export async function PATCH(
   request: NextRequest,
@@ -45,7 +43,7 @@ export async function PATCH(
     const index = queue.findIndex((entry) => entry.externalPlayerId === externalPlayerId);
     const where = { draftId_teamId_externalPlayerId: { ...scope, externalPlayerId } };
     if (action === "add" && index === -1) {
-      if (queue.length >= MAX_QUEUE_SIZE) {
+      if (queue.length >= MAX_DRAFT_QUEUE_SIZE) {
         return NextResponse.json({ error: "Your draft queue is full", code: "QUEUE_FULL" }, { status: 400 });
       }
       const [player, picked, rostered] = await Promise.all([

@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { invitePath } from "@/lib/invites";
+import { useLeagueNav } from "@/components/league/LeagueContext";
+import { PLAYOFF_SPOT_LABELS, type PlayoffSpot } from "@/lib/schedule/standings";
 import { leagueOnboardingSteps, type LeagueOnboarding } from "@/lib/leagueOnboarding";
 import {
   ACTIVITY_TYPE_LABELS,
@@ -59,7 +61,8 @@ interface Invite {
 interface StandingsRow {
   teamId: string;
   name: string;
-  rank: number;
+  rank: number | null;
+  playoffSpot: PlayoffSpot | null;
   wins: number;
   losses: number;
   ties: number;
@@ -86,6 +89,7 @@ interface ScheduleData {
   playoffTeams: number;
   weeks: Array<{ week: number; matchups: ScheduleMatchup[] }>;
   standings: StandingsRow[];
+  standingsStatus: "NOT_STARTED" | "CURRENT" | "FINAL";
 }
 
 export default function LeaguePage() {
@@ -113,6 +117,7 @@ export default function LeaguePage() {
   const [activity, setActivity] = useState<ActivityTransaction[]>([]);
   const [activityError, setActivityError] = useState("");
   const [resettingSeason, setResettingSeason] = useState(false);
+  const { canRollOver } = useLeagueNav();
   const [seasonResetError, setSeasonResetError] = useState("");
   const [seasonResetSummary, setSeasonResetSummary] = useState("");
 
@@ -359,10 +364,11 @@ export default function LeaguePage() {
 
   const standings: StandingsRow[] =
     schedule?.standings ??
-    league.teams.map((team, index) => ({
+    league.teams.map((team) => ({
       teamId: team.id,
       name: team.name,
-      rank: index + 1,
+      rank: null,
+      playoffSpot: null,
       wins: team.wins,
       losses: team.losses,
       ties: team.ties,
@@ -370,8 +376,8 @@ export default function LeaguePage() {
       pointsAgainst: Number(team.pointsAgainst),
       user: team.user,
     }));
-  const hasPlayoffCutLine = standings.slice(0, playoffTeams)
-    .every((team) => team.playoffSeed !== null);
+  const hasPlayoffCutLine = standings.length >= playoffTeams &&
+    standings.slice(0, playoffTeams).every((team) => team.playoffSeed != null);
   const weeks = schedule?.weeks ?? [];
   const activeWeek =
     weeks.find((week) => week.week === selectedWeek) ?? weeks[0] ?? null;
@@ -465,7 +471,7 @@ export default function LeaguePage() {
           </section>
         )}
 
-        {role === "COMMISSIONER" && (
+        {canRollOver && (
           <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -498,6 +504,7 @@ export default function LeaguePage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
             <h2 className="text-xl font-semibold mb-4">League Standings</h2>
+            {schedule?.standingsStatus === "NOT_STARTED" && <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">Rankings begin after the first completed matchup.</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -515,9 +522,6 @@ export default function LeaguePage() {
                 </thead>
                 <tbody>
                   {standings.map((team) => {
-                    const inPlayoffField = team.playoffSeed === undefined
-                      ? team.rank <= playoffTeams
-                      : team.playoffSeed !== null;
                     const playoffCutLine = hasPlayoffCutLine && team.rank === playoffTeams;
                     return (
                     <tr
@@ -528,12 +532,12 @@ export default function LeaguePage() {
                           : ""
                       } ${playoffCutLine ? "border-b-2 border-orange-400 dark:border-orange-600" : ""}`}
                     >
-                      <td className="py-3 px-2 font-medium">{team.rank}</td>
+                      <td className="py-3 px-2 font-medium">{team.rank ?? "—"}</td>
                       <td className="py-3 px-2 font-medium">
                         {team.name}
-                        {inPlayoffField && (
+                        {team.playoffSpot && (
                           <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">
-                            Playoffs
+                            {PLAYOFF_SPOT_LABELS[team.playoffSpot]}
                           </span>
                         )}
                         {team.user.id === userId && (
@@ -768,7 +772,7 @@ export default function LeaguePage() {
               </div>
               <button
                 onClick={generatePlayoffs}
-                disabled={generatingPlayoffs}
+                disabled={generatingPlayoffs || schedule?.standingsStatus !== "FINAL"}
                 className="rounded-md bg-orange-600 px-3 py-2 text-sm text-white hover:bg-orange-700 disabled:opacity-50"
               >
                 {generatingPlayoffs ? "Generating..." : "Generate bracket"}

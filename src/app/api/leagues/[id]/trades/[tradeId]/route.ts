@@ -8,6 +8,7 @@ import {
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
+import { effectiveTradeStatus, expirePendingTrades, lockTrade } from "@/lib/trades/expiry";
 import { notifyTradeOutcome } from "@/lib/email/notifications";
 import { getAppUrl } from "@/lib/email/send";
 import {
@@ -178,17 +179,6 @@ async function handleTradeAction(
     if (!existing) {
       return errorResponse("Trade not found", "NOT_FOUND", 404);
     }
-    if (
-      existing.status === TradeStatus.PENDING &&
-      existing.expiresAt.getTime() <= Date.now()
-    ) {
-      await prisma.trade.updateMany({
-        where: { id: tradeId, leagueId: id, status: TradeStatus.PENDING },
-        data: { status: TradeStatus.EXPIRED, respondedAt: new Date() },
-      });
-      return errorResponse("This trade has expired", "TRADE_EXPIRED", 409);
-    }
-
     let body: TradeActionRequest;
     try {
       body = (await request.json()) as TradeActionRequest;
@@ -202,8 +192,9 @@ async function handleTradeAction(
     });
     const isCommissioner = member.membership.role === MemberRole.COMMISSIONER;
     const isReceivingOwner = ownerTeam?.id === existing.receivingTeamId;
+    const isProposingOwner = ownerTeam?.id === existing.proposingTeamId;
 
-    if (action === "accept" && (!isReceivingOwner || existing.status !== TradeStatus.PENDING)) {
+    if (action === "accept" && !isReceivingOwner) {
       return errorResponse(
         "Only the receiving team owner may accept a pending trade",
         "FORBIDDEN",
@@ -217,7 +208,10 @@ async function handleTradeAction(
         403,
       );
     }
-    if (action === "counter" && (!isReceivingOwner || existing.status !== TradeStatus.PENDING)) {
+    if (action === "withdraw" && !isProposingOwner) {
+      return errorResponse("Only the proposing team owner may withdraw this trade", "FORBIDDEN", 403);
+    }
+    if (action === "counter" && !isReceivingOwner) {
       return errorResponse(
         "Only the receiving team owner may counter a pending trade",
         "FORBIDDEN",
@@ -237,6 +231,7 @@ async function handleTradeAction(
     if (
       (action !== "accept" &&
         action !== "reject" &&
+        action !== "withdraw" &&
         action !== "counter" &&
         action !== "veto" &&
         action !== "force_approve" &&
@@ -246,6 +241,7 @@ async function handleTradeAction(
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockTrade(tx, id, tradeId);
       const trade = await tx.trade.findFirst({
         where: { id: tradeId, leagueId: id },
         include: tradeInclude,
@@ -253,12 +249,10 @@ async function handleTradeAction(
       if (!trade) {
         throw new TradeActionError("Trade not found", "NOT_FOUND", 404);
       }
-      if (trade.status === TradeStatus.PENDING && trade.expiresAt.getTime() <= Date.now()) {
-        await tx.trade.update({
-          where: { id: trade.id },
-          data: { status: TradeStatus.EXPIRED, respondedAt: new Date() },
-        });
-        throw new TradeActionError("This trade has expired", "TRADE_EXPIRED", 409);
+      const now = new Date();
+      if (effectiveTradeStatus(trade, now) === "EXPIRED") {
+        await expirePendingTrades(now, { id: trade.id, leagueId: id }, tx);
+        return null;
       }
 
       if (action === "accept" || action === "force_approve") {
@@ -276,10 +270,10 @@ async function handleTradeAction(
         return { trade: await completeTrade(tx, trade, id) };
       }
 
-      if (action === "reject") {
+      if (action === "reject" || action === "withdraw") {
         if (trade.status !== TradeStatus.PENDING) {
           throw new TradeActionError(
-            "Only a pending trade may be rejected",
+            "Only a pending trade may be rejected or withdrawn",
             "INVALID_STATUS",
             409,
           );
@@ -287,13 +281,16 @@ async function handleTradeAction(
         return {
           trade: await tx.trade.update({
             where: { id: trade.id },
-            data: { status: TradeStatus.REJECTED, respondedAt: new Date() },
+            data: { status: action === "withdraw" ? TradeStatus.WITHDRAWN : TradeStatus.REJECTED, respondedAt: now },
             include: tradeInclude,
           }),
         };
       }
 
       if (action === "counter") {
+        if (trade.status !== TradeStatus.PENDING) {
+          throw new TradeActionError("Only a pending trade may be countered", "INVALID_STATUS", 409);
+        }
         const sendPlayerIds = parseTradePlayerIds(body.sendPlayerIds);
         const receivePlayerIds = parseTradePlayerIds(body.receivePlayerIds);
         if (!sendPlayerIds || !receivePlayerIds) {
@@ -498,6 +495,7 @@ async function handleTradeAction(
       };
     });
 
+    if (!result) return errorResponse("This trade has expired", "TRADE_EXPIRED", 409);
     const outcome =
       action === "accept" || action === "force_approve"
         ? "ACCEPTED"

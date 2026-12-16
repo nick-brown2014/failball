@@ -10,12 +10,13 @@
 import { PlayoffRound, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
+  regularSeasonTotals,
   sortStandings,
   sortStandingsWithDivisionWinners,
   type StandingsMatchup,
   type StandingsTeam,
 } from "./standings";
-import { bracketSeedOrder, bracketSize, playoffByes } from "./playoffFormat";
+import { bracketSeedOrder, bracketSize, isSupportedPlayoffTeams, playoffByes } from "./playoffFormat";
 
 export { bracketSeedOrder, bracketSize, playoffByes };
 
@@ -102,7 +103,7 @@ export function playoffConfigFromSettings(
 }
 
 export function assertSupportedPlayoffTeams(playoffTeams: number): void {
-  if (!Number.isInteger(playoffTeams) || playoffTeams < 2 || playoffTeams > 8) {
+  if (!isSupportedPlayoffTeams(playoffTeams)) {
     throw new PlayoffError(
       "Playoffs support 2 to 8 teams",
       "UNSUPPORTED_PLAYOFF_TEAMS",
@@ -419,11 +420,6 @@ function standingsInputs(league: {
   teams: Array<{
     id: string;
     name: string;
-    wins: number;
-    losses: number;
-    ties: number;
-    pointsFor: unknown;
-    pointsAgainst: unknown;
     divisionId: string | null;
   }>;
 }, matchups: Array<{
@@ -433,24 +429,16 @@ function standingsInputs(league: {
   awayScore: unknown;
   isComplete: boolean;
 }>): { teams: PlayoffStandingsTeam[]; matchups: StandingsMatchup[] } {
+  const regularMatchups = matchups.map((matchup) => ({
+    homeTeamId: matchup.homeTeamId,
+    awayTeamId: matchup.awayTeamId,
+    homeScore: matchup.homeScore == null ? null : Number(matchup.homeScore),
+    awayScore: matchup.awayScore == null ? null : Number(matchup.awayScore),
+    isComplete: matchup.isComplete,
+  }));
   return {
-    teams: league.teams.map((team) => ({
-      teamId: team.id,
-      name: team.name,
-      wins: team.wins,
-      losses: team.losses,
-      ties: team.ties,
-      pointsFor: Number(team.pointsFor),
-      pointsAgainst: Number(team.pointsAgainst),
-      divisionId: team.divisionId,
-    })),
-    matchups: matchups.map((matchup) => ({
-      homeTeamId: matchup.homeTeamId,
-      awayTeamId: matchup.awayTeamId,
-      homeScore: matchup.homeScore == null ? null : Number(matchup.homeScore),
-      awayScore: matchup.awayScore == null ? null : Number(matchup.awayScore),
-      isComplete: matchup.isComplete,
-    })),
+    teams: regularSeasonTotals(league.teams.map(({ id, name, divisionId }) => ({ teamId: id, name, divisionId })), regularMatchups),
+    matchups: regularMatchups,
   };
 }
 
@@ -472,11 +460,6 @@ const leaguePlayoffSelect = {
     select: {
       id: true,
       name: true,
-      wins: true,
-      losses: true,
-      ties: true,
-      pointsFor: true,
-      pointsAgainst: true,
       divisionId: true,
     },
   },

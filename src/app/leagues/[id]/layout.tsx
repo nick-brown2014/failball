@@ -1,7 +1,7 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, usePathname } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import LeagueHeader from "@/components/league/LeagueHeader";
 import {
   LeagueNavProvider,
@@ -19,16 +19,21 @@ interface LeaguePayload {
   role: string;
   userId: string;
   activeSeason?: LeagueNavValue["activeSeason"];
+  phase?: LeagueNavValue["phase"];
+  canRollOver?: boolean;
   error?: string;
   code?: string;
 }
 
 export default function LeagueLayout({ children }: { children: React.ReactNode }) {
   const { id } = useParams<{ id: string }>();
+  const pathname = usePathname();
   const [payload, setPayload] = useState<LeaguePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorCode, setErrorCode] = useState("");
+  const [revision, setRevision] = useState(0);
+  const refreshLeague = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,13 +58,16 @@ export default function LeagueLayout({ children }: { children: React.ReactNode }
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, pathname, revision]);
 
   const value: LeagueNavValue = {
     leagueId: id,
     leagueName: payload?.league.name ?? "",
     leagueSeason: payload?.league.season ?? 0,
     activeSeason: payload?.activeSeason,
+    phase: payload?.phase,
+    canRollOver: payload?.canRollOver,
+    refreshLeague,
     role: payload?.role ?? "",
     userId: payload?.userId ?? "",
     myTeamId:

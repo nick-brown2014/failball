@@ -260,6 +260,7 @@ test("F6 isolated solo mock draft completes with recap and makes zero writes to 
   page,
 }) => {
   await seed("score");
+  await prisma.user.update({ where: { id: "f5-owner" }, data: { inboxEnabled: true } });
   const mockPlayers = [
     { id: "f6-mock-1", name: "Mock QB One", pos: "QB" as const, team: "KC" },
     { id: "f6-mock-2", name: "Mock QB Two", pos: "QB" as const, team: "BUF" },
@@ -311,6 +312,12 @@ test("F6 isolated solo mock draft completes with recap and makes zero writes to 
 
   // Bot picked #1, user is on the clock at #2
   await expect(page.getByText("On the clock: Alpha Home Team")).toBeVisible();
+  await expect(page.locator("header").getByText("Preseason", { exact: true })).toBeVisible();
+  const inbox = await page.request.get("/api/inbox");
+  await expect(inbox).toBeOK();
+  const { enabled, alerts } = await inbox.json();
+  expect(enabled).toBe(true);
+  expect(alerts.filter((alert: { key: string }) => /^draft(?:-pick)?:/.test(alert.key))).toEqual([]);
   await assertNoHorizontalOverflow(page);
 
   // Draft first available player
@@ -336,6 +343,9 @@ test("F6 isolated solo mock draft completes with recap and makes zero writes to 
     txns: await prisma.transaction.count({ where: { leagueId: "f5-league" } }),
   };
   expect(after).toEqual(before);
+  await page.goto(`${league}/draft`);
+  await expect(page.getByRole("heading", { name: "Draft Room" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Correct the latest pick" })).toHaveCount(0);
 
   // Clean up mock players so other specs see only the base feed players
   await prisma.player.deleteMany({

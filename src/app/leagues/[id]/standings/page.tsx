@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
+import { PLAYOFF_SPOT_LABELS, type PlayoffSpot } from "@/lib/schedule/standings";
 import type { PlayoffBracket } from "@/lib/schedule/playoffs";
 import PlayoffBracketView, {
   type PlayoffFormatSettings,
@@ -12,7 +13,8 @@ import PlayoffBracketView, {
 interface StandingsRow {
   teamId: string;
   name: string;
-  rank: number;
+  rank: number | null;
+  playoffSpot: PlayoffSpot | null;
   wins: number;
   losses: number;
   ties: number;
@@ -32,6 +34,7 @@ interface DivisionStandings {
 interface ScheduleData {
   season: number;
   playoffTeams?: number;
+  standingsStatus: "NOT_STARTED" | "CURRENT" | "FINAL";
   standings: StandingsRow[];
   divisions: Array<{ id: string; name: string }>;
   divisionStandings: DivisionStandings[];
@@ -140,7 +143,11 @@ export default function StandingsPage() {
           &larr; Back to League
         </Link>
         <h1 className="text-3xl font-bold">Standings</h1>
-        <p className="mb-8 text-gray-600 dark:text-gray-400">Season {schedule.season}</p>
+        <p className="mb-8 text-gray-600 dark:text-gray-400">
+          Season {schedule.season} · {schedule.standingsStatus === "FINAL" ? "Final regular-season standings" :
+            schedule.standingsStatus === "CURRENT" ? "Current regular-season standings" :
+            "Rankings begin after the first completed matchup"}
+        </p>
 
         {error && (
           <div className="mb-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-700">
@@ -217,13 +224,14 @@ function StandingsGroup({
           return (
             <li key={team.teamId} className={`rounded-lg p-4 shadow-sm ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : "bg-white dark:bg-gray-800"}`}>
               <div className="flex items-start gap-3">
-                <span className="font-semibold">#{team.rank}</span>
+                {team.rank !== null && <span className="font-semibold">#{team.rank}</span>}
                 <div className="min-w-0 flex-1 break-words">
                   <Link href={`/leagues/${leagueId}/teams/${team.teamId}`} className="font-semibold text-orange-600 hover:text-orange-500">
                     {team.name}
                   </Link>
                   {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
                   {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
+                  {team.playoffSpot && <p className="text-xs font-medium text-orange-600">{PLAYOFF_SPOT_LABELS[team.playoffSpot]}</p>}
                   <p className="text-sm text-gray-600 dark:text-gray-400">{team.user.name || team.user.email}</p>
                 </div>
               </div>
@@ -259,11 +267,12 @@ function StandingsGroup({
                   key={team.teamId}
                   className={`border-b dark:border-gray-700 ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : ""}`}
                 >
-                  <td className="px-2 py-3 font-medium">{team.rank}</td>
+                  <td className="px-2 py-3 font-medium">{team.rank ?? "—"}</td>
                   <td className="px-2 py-3 font-medium">
                     {team.name}
                     {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
                     {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
+                    {team.playoffSpot && <p className="text-xs font-medium text-orange-600">{PLAYOFF_SPOT_LABELS[team.playoffSpot]}</p>}
                   </td>
                   <td className="px-2 py-3 text-gray-600 dark:text-gray-400">
                     {team.user.name || team.user.email}

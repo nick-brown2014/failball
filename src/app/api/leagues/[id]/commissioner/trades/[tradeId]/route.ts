@@ -18,6 +18,7 @@ import { notifyTradeOutcome } from "@/lib/email/notifications";
 import { getAppUrl } from "@/lib/email/send";
 import prisma from "@/lib/prisma";
 import { VETO_VOTE_PLAYER_ID } from "@/lib/trades/logic";
+import { effectiveTradeStatus, expirePendingTrades, lockTrade } from "@/lib/trades/expiry";
 
 interface CommissionerTradeRequest {
   action?: unknown;
@@ -48,20 +49,16 @@ export async function POST(
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockTrade(tx, id, tradeId);
       const trade = await tx.trade.findFirst({
         where: { id: tradeId, leagueId: id },
         include: tradeInclude,
       });
       if (!trade) throw new TradeActionError("Trade not found", "NOT_FOUND", 404);
-      if (
-        trade.status === TradeStatus.PENDING &&
-        trade.expiresAt.getTime() <= Date.now()
-      ) {
-        await tx.trade.update({
-          where: { id: trade.id },
-          data: { status: TradeStatus.EXPIRED, respondedAt: new Date() },
-        });
-        throw new TradeActionError("This trade has expired", "TRADE_EXPIRED", 409);
+      const now = new Date();
+      if (effectiveTradeStatus(trade, now) === "EXPIRED") {
+        await expirePendingTrades(now, { id: trade.id, leagueId: id }, tx);
+        return null;
       }
 
       const actor = `Commissioner action by ${commissioner.user.name ?? commissioner.user.email}`;
@@ -163,6 +160,7 @@ export async function POST(
       });
     });
 
+    if (!result) return commissionerError("This trade has expired", "TRADE_EXPIRED", 409);
     try {
       await notifyTradeOutcome(prisma, {
         tradeId,

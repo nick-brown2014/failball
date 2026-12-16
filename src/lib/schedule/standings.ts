@@ -2,6 +2,7 @@
  * Pure standings math: win/loss/tie records derived from completed matchups and
  * the ordering (with tiebreakers) used by the league standings table.
  */
+import { isSupportedPlayoffTeams } from "./playoffFormat";
 
 export interface StandingsMatchup {
   homeTeamId: string;
@@ -64,6 +65,85 @@ export function winPercentage(record: TeamRecord): number {
   const games = record.wins + record.losses + record.ties;
   if (games === 0) return 0;
   return (record.wins + record.ties / 2) / games;
+}
+
+export function regularSeasonTotals<T extends { teamId: string; name: string }>(teams: T[], matchups: StandingsMatchup[]) {
+  const totals = new Map(computeTeamRecords(teams.map(({ teamId }) => teamId), matchups)
+    .map((record) => [record.teamId, { ...record, pointsFor: 0, pointsAgainst: 0 }]));
+  for (const matchup of matchups) {
+    if (!matchup.isComplete) continue;
+    const home = totals.get(matchup.homeTeamId);
+    const away = totals.get(matchup.awayTeamId);
+    if (!home || !away) continue;
+    home.pointsFor += matchup.homeScore ?? 0;
+    home.pointsAgainst += matchup.awayScore ?? 0;
+    away.pointsFor += matchup.awayScore ?? 0;
+    away.pointsAgainst += matchup.homeScore ?? 0;
+  }
+  return teams.map((team) => ({ ...team, ...totals.get(team.teamId)! }));
+}
+
+export type PlayoffSpot = "PROJECTED" | "CLINCHED";
+
+export const PLAYOFF_SPOT_LABELS: Record<PlayoffSpot, string> = {
+  PROJECTED: "Projected playoff spot",
+  CLINCHED: "Clinched playoff spot",
+};
+
+export function standingsStatus(matchups: { week: number; isComplete: boolean }[], regularSeasonWeeks: number) {
+  if (matchups.length === 0 || !matchups.some((matchup) => matchup.isComplete)) return "NOT_STARTED";
+  return new Set(matchups.filter(({ week }) => week >= 1 && week <= regularSeasonWeeks).map(({ week }) => week)).size === regularSeasonWeeks &&
+    matchups.every(({ isComplete }) => isComplete)
+    ? "FINAL" : "CURRENT";
+}
+
+export function playoffSpots(
+  ranked: Array<StandingsTeam & { divisionId?: string | null }>,
+  matchups: Array<StandingsMatchup & { week: number }>,
+  regularSeasonWeeks: number,
+  playoffTeams: number,
+  divisionWinnersTopSeeds = false,
+): Map<string, PlayoffSpot> {
+  const spots = new Map<string, PlayoffSpot>();
+  const status = standingsStatus(matchups, regularSeasonWeeks);
+  if (status === "NOT_STARTED" || ranked.length < playoffTeams || !isSupportedPlayoffTeams(playoffTeams)) return spots;
+  const projected = new Set((divisionWinnersTopSeeds ? prioritizeDivisionWinners(ranked) : ranked)
+    .slice(0, playoffTeams).map(({ teamId }) => teamId));
+  if (status === "FINAL") return new Map([...projected].map((teamId) => [teamId, "CLINCHED"]));
+  const gamesByWeek = new Map<number, number>();
+  for (const game of matchups) gamesByWeek.set(game.week, (gamesByWeek.get(game.week) ?? 0) + 1);
+  const scheduleCoversSeason = Array.from({ length: regularSeasonWeeks }, (_, index) => index + 1)
+    .every((week) => gamesByWeek.get(week) === Math.floor(ranked.length / 2));
+  const remaining = new Map<string, number>();
+  for (const game of matchups) {
+    if (!game.isComplete) {
+      for (const id of [game.homeTeamId, game.awayTeamId]) remaining.set(id, (remaining.get(id) ?? 0) + 1);
+    }
+  }
+  const bounds = ranked.map((team) => {
+    const left = remaining.get(team.teamId) ?? 0;
+    return {
+      id: team.teamId,
+      divisionId: team.divisionId,
+      floor: winPercentage({ ...team, losses: team.losses + left }),
+      ceiling: winPercentage({ ...team, wins: team.wins + left }),
+    };
+  });
+  const divisions = new Set(ranked.flatMap(({ divisionId }) => divisionId == null ? [] : [divisionId]));
+  ranked.forEach((team, index) => {
+    const possibleAhead = bounds.filter((other) => other.id !== team.teamId && other.ceiling >= bounds[index].floor);
+    const represented = new Set(possibleAhead.map(({ divisionId }) => divisionId));
+    // Each other division can promote one team even if nobody there can finish with a better record.
+    const promoted = divisionWinnersTopSeeds
+      ? [...divisions].filter((id) => id !== team.divisionId && !represented.has(id)).length
+      : 0;
+    if (scheduleCoversSeason && possibleAhead.length + promoted < playoffTeams) {
+      spots.set(team.teamId, "CLINCHED");
+    } else if (projected.has(team.teamId)) {
+      spots.set(team.teamId, "PROJECTED");
+    }
+  });
+  return spots;
 }
 
 /**
@@ -155,7 +235,7 @@ export function groupStandingsByDivision<T extends DivisionStandingsTeam>(
 }
 
 /** The top team of each non-null division in the sorted standings. */
-export function divisionWinnerIds<T extends DivisionStandingsTeam>(
+export function divisionWinnerIds<T extends StandingsTeam & { divisionId?: string | null }>(
   sortedTeams: T[],
 ): Set<string> {
   const seen = new Set<string>();
@@ -176,7 +256,10 @@ export function sortStandingsWithDivisionWinners<T extends DivisionStandingsTeam
   teams: T[],
   matchups: StandingsMatchup[],
 ): T[] {
-  const sorted = sortStandings(teams, matchups);
+  return prioritizeDivisionWinners(sortStandings(teams, matchups));
+}
+
+function prioritizeDivisionWinners<T extends StandingsTeam & { divisionId?: string | null }>(sorted: T[]): T[] {
   const winners = divisionWinnerIds(sorted);
   return [
     ...sorted.filter((team) => winners.has(team.teamId)),
