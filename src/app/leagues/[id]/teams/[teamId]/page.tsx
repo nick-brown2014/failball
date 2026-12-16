@@ -5,6 +5,15 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useLeagueNav } from "@/components/league/LeagueContext";
 import EditTeamModal from "@/components/league/EditTeamModal";
+import {
+  InjuryPill,
+  KickoffByeBadge,
+  ProjectionBadge,
+} from "@/components/players/WeeklyCues";
+import type {
+  WeeklyPlayerCue,
+  WeeklyProjectionSummary,
+} from "@/lib/projections/weekly";
 
 interface Player {
   externalPlayerId: string;
@@ -63,6 +72,8 @@ interface LineupPlayer {
   slot: string;
   locked: boolean;
   player: Player | null;
+  cue?: WeeklyPlayerCue | null;
+  projection?: WeeklyProjectionSummary | null;
 }
 
 interface LineupResponse {
@@ -70,6 +81,7 @@ interface LineupResponse {
   season: number;
   canEdit: boolean;
   weekLocked: boolean;
+  projectedStarterTotal?: number | null;
   settings: { regularSeasonWeeks?: number } | null;
   slots: LineupPlayer[];
   bySlot: Record<string, LineupPlayer[]>;
@@ -473,6 +485,11 @@ export default function TeamRosterPage() {
                   <p className="text-sm text-gray-500 dark:text-gray-400">
                     Past-week lineups are snapshots and do not change with roster moves.
                   </p>
+                  {lineup?.projectedStarterTotal != null && (
+                    <p className="mt-1 text-sm font-semibold text-orange-600">
+                      Projected starters: {lineup.projectedStarterTotal.toFixed(2)} pts
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <label htmlFor="lineup-week" className="text-sm font-medium">Week</label>
@@ -511,23 +528,35 @@ export default function TeamRosterPage() {
                         ) : (
                           <div className="space-y-2">
                             {(lineup.bySlot[slotName] ?? []).map((player) => (
-                              <div key={player.externalPlayerId} className="flex items-center gap-2 text-sm">
-                                <span className="min-w-0 flex-1 truncate">
-                                  {player.player ? (
-                                    <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                                      {player.player.fullName}
-                                    </Link>
-                                  ) : player.externalPlayerId}
-                                </span>
-                                {player.locked && <span title="Locked" aria-label="Locked">🔒</span>}
-                                <select
-                                  value={player.slot}
-                                  disabled={!lineup.canEdit || lineup.weekLocked || player.locked}
-                                  onChange={(event) => updateLineupSlot(player.externalPlayerId, event.target.value)}
-                                  className="w-24 rounded border border-gray-300 px-1 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-                                >
-                                  {LINEUP_SLOTS.map((value) => <option key={value} value={value}>{value}</option>)}
-                                </select>
+                              <div
+                                key={player.externalPlayerId}
+                                className="rounded border border-gray-100 p-2 dark:border-gray-700/60"
+                              >
+                                <div className="flex items-center gap-2 text-sm">
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {player.player ? (
+                                      <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
+                                        {player.player.fullName}
+                                      </Link>
+                                    ) : player.externalPlayerId}
+                                  </span>
+                                  {player.locked && <span title="Locked" aria-label="Locked">🔒</span>}
+                                  <select
+                                    value={player.slot}
+                                    disabled={!lineup.canEdit || lineup.weekLocked || player.locked}
+                                    onChange={(event) => updateLineupSlot(player.externalPlayerId, event.target.value)}
+                                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
+                                  >
+                                    {LINEUP_SLOTS.map((value) => <option key={value} value={value}>{value}</option>)}
+                                  </select>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                  <InjuryPill status={player.player?.injuryStatus ?? player.cue?.injuryStatus} />
+                                  <KickoffByeBadge cue={player.cue} />
+                                </div>
+                                <div className="mt-1">
+                                  <ProjectionBadge projection={player.projection} />
+                                </div>
                               </div>
                             ))}
                           </div>

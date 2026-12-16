@@ -5,7 +5,10 @@ import {
   getPositionMeanPerGame,
   REGULAR_SEASON_LAST_WEEK,
 } from "@/lib/draft/history";
-import { computeScore } from "@/lib/scoring/computeScore";
+import {
+  computeScoreWithBreakdown,
+  type ScoreBreakdownEntry,
+} from "@/lib/scoring/computeScore";
 import { blendedCatchRate } from "./calibration";
 import {
   BLEND_MODEL_REVISION,
@@ -41,6 +44,8 @@ export interface ProjectedPlayerScore {
   basis: ProjectionBasis | null;
   confidence: ProjectionConfidence;
   blendRevision: string;
+  updatedAt: string | null;
+  breakdown: ScoreBreakdownEntry[];
 }
 
 type ProjectionRow = {
@@ -52,6 +57,9 @@ type ProjectionRow = {
   nflTeam: string | null;
   yearsExp: number | null;
   stats: unknown;
+  sourceUpdatedAt?: Date | null;
+  fetchedAt?: Date | null;
+  updatedAt?: Date | null;
 };
 
 type PlayerRow = {
@@ -255,13 +263,24 @@ export async function getProjectedScores(options: {
           historicalCatchRate,
         })
       : null;
-    const rawAvgPoints =
+    const scored =
       translated && translated.coverage !== "UNPROJECTED"
-      ? computeScore(
-          translated.perGame,
-          settings as unknown as Record<string, number | string>,
-        )
-      : null;
+        ? computeScoreWithBreakdown(
+            translated.perGame,
+            settings as unknown as Record<string, number | string>,
+          )
+        : null;
+    const rawAvgPoints = scored ? scored.points : null;
+    const breakdown = scored
+      ? scored.breakdown
+          .map((entry) => ({
+            ...entry,
+            count: round(entry.count),
+            pointsPer: round(entry.pointsPer),
+            points: round(entry.points),
+          }))
+          .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))
+      : [];
     const games = translated?.games ?? REGULAR_SEASON_GAMES;
     const rawTotalPoints = rawAvgPoints == null ? null : round(rawAvgPoints * games);
     const blend = blendProjection({
@@ -274,6 +293,14 @@ export async function getProjectedScores(options: {
     });
     const avgPoints = blend.perGame == null ? null : round(blend.perGame);
     const totalPoints = avgPoints == null ? null : round(avgPoints * games);
+    const freshnessDate =
+      row?.sourceUpdatedAt ?? row?.fetchedAt ?? row?.updatedAt ?? null;
+    const updatedAt =
+      freshnessDate instanceof Date
+        ? freshnessDate.toISOString()
+        : typeof freshnessDate === "string"
+          ? freshnessDate
+          : null;
 
     return {
       externalPlayerId: id,
@@ -295,6 +322,8 @@ export async function getProjectedScores(options: {
       basis: blend.basis,
       confidence: blend.confidence,
       blendRevision: BLEND_MODEL_REVISION,
+      updatedAt,
+      breakdown,
     };
   });
 

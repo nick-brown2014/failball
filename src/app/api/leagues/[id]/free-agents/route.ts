@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { searchPlayers, toRosterablePosition } from "@/lib/players";
 import prisma from "@/lib/prisma";
+import { getWeeklyPlayerContexts } from "@/lib/projections/weekly";
+import { currentWeek } from "@/lib/schedule/currentWeek";
 import { acquisitionEligibility, WAIVER_TIME_ZONE } from "@/lib/waivers/policy";
 
 export async function GET(
@@ -69,41 +71,76 @@ export async function GET(
     }
 
     const onlyWaivers = request.nextUrl.searchParams.get("onWaivers") === "1";
-    const [rostered, league] = await Promise.all([
+    const watchlistOnly = request.nextUrl.searchParams.get("watchlistOnly") === "1";
+    const [rostered, league, watchlistEntries] = await Promise.all([
       prisma.rosterSlot.findMany({
         where: { team: { leagueId: id } },
         select: { externalPlayerId: true },
       }),
       prisma.league.findUniqueOrThrow({
         where: { id },
-        select: { season: true, settings: { select: { waiverProcessDay: true } } },
+        select: { season: true, settings: true },
       }),
+      watchlistOnly
+        ? prisma.watchlistEntry.findMany({
+            where: { userId: user.id, leagueId: id },
+            select: { externalPlayerId: true },
+          })
+        : Promise.resolve([]),
     ]);
+    const watchedIdSet = watchlistOnly
+      ? new Set(watchlistEntries.map((entry) => entry.externalPlayerId))
+      : null;
+    const needsFullScan = onlyWaivers || watchlistOnly;
     const result = await searchPlayers({
       q,
       position,
-      ...(onlyWaivers ? { limit: Number.MAX_SAFE_INTEGER } : { page, limit }),
+      ...(needsFullScan ? { limit: Number.MAX_SAFE_INTEGER } : { page, limit }),
       excludePlayerIds: new Set(rostered.map((slot) => slot.externalPlayerId)),
     });
+    const candidates = watchedIdSet
+      ? result.players.filter((player) => watchedIdSet.has(player.externalPlayerId))
+      : result.players;
     const eligibility = await acquisitionEligibility(prisma, {
       leagueId: id,
       season: league.season,
       processDay: league.settings?.waiverProcessDay ?? 3,
-      players: new Map(result.players.map((player) => [player.externalPlayerId, player])),
+      players: new Map(candidates.map((player) => [player.externalPlayerId, player])),
     });
-    const players = result.players.flatMap((player) => {
+    const eligiblePlayers = candidates.flatMap((player) => {
       const state = eligibility.get(player.externalPlayerId)!;
       return state.ownerTeamId || (onlyWaivers && !state.claimsOpen)
         ? []
         : [{ ...player, eligibility: state }];
     });
+    const pagePlayers = needsFullScan
+      ? eligiblePlayers.slice((page - 1) * limit, page * limit)
+      : eligiblePlayers;
+    const week = await currentWeek(prisma, id, league.season);
+    const weeklyContexts = await getWeeklyPlayerContexts({
+      leagueId: id,
+      season: league.season,
+      week,
+      externalPlayerIds: pagePlayers.map((player) => player.externalPlayerId),
+      playerMap: new Map(pagePlayers.map((player) => [player.externalPlayerId, player])),
+      leagueSettings: league.settings as unknown as Record<string, unknown> | null,
+    });
+    const enrichedPlayers = pagePlayers.map((player) => {
+      const weekly = weeklyContexts.get(player.externalPlayerId);
+      return {
+        ...player,
+        cue: weekly?.cue ?? null,
+        projection: weekly?.projection ?? null,
+      };
+    });
 
     return NextResponse.json({
-      players: onlyWaivers ? players.slice((page - 1) * limit, page * limit) : players,
+      players: enrichedPlayers,
+      week,
       page,
       limit,
-      total: onlyWaivers ? players.length : result.total,
-      hasMore: onlyWaivers ? page * limit < players.length : result.hasMore,
+      total: needsFullScan ? eligiblePlayers.length : result.total,
+      hasMore: needsFullScan ? page * limit < eligiblePlayers.length : result.hasMore,
       timeZone: WAIVER_TIME_ZONE,
     });
   } catch (error) {

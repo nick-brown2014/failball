@@ -9,6 +9,8 @@ import { getLastSeasonSummaries } from "@/lib/draft/history";
 import { attachProjections } from "@/lib/draft/projections";
 import { getLastSeason } from "@/lib/draft/season";
 import { getProjectedScores } from "@/lib/projections/service";
+import { getWeeklyPlayerContexts } from "@/lib/projections/weekly";
+import { currentWeek } from "@/lib/schedule/currentWeek";
 import prisma from "@/lib/prisma";
 
 type DraftPlayerSort = "name" | "projected" | "lastSeason";
@@ -57,9 +59,33 @@ export async function GET(
     const includePostseason = ["1", "true"].includes(
       request.nextUrl.searchParams.get("includePostseason")?.toLowerCase() ?? "",
     );
+    const watchlistOnly = request.nextUrl.searchParams.get("watchlistOnly") === "1";
     const sortParam = request.nextUrl.searchParams.get("sort");
     const sort: DraftPlayerSort =
       sortParam === "projected" || sortParam === "lastSeason" ? sortParam : "name";
+    const watchlistIds = watchlistOnly
+      ? (
+          await prisma.watchlistEntry.findMany({
+            where: { userId: member.user.id, leagueId: id },
+            select: { externalPlayerId: true },
+          })
+        ).map((entry) => entry.externalPlayerId)
+      : null;
+    if (watchlistOnly && (!watchlistIds || watchlistIds.length === 0)) {
+      const leagueForEmpty = await prisma.league.findUnique({
+        where: { id },
+        select: { season: true },
+      });
+      return NextResponse.json({
+        players: [],
+        page,
+        limit,
+        total: 0,
+        season: getLastSeason(leagueForEmpty?.season ?? new Date().getUTCFullYear()),
+        sort,
+        includePostseason,
+      });
+    }
     const [matched, total, settings, league] = await Promise.all([
       prisma.$queryRaw<
         Array<{
@@ -81,6 +107,11 @@ export async function GET(
               ? Prisma.sql`AND "position" = ${positionFilter}::"Position"`
               : Prisma.empty
           }
+          ${
+            watchlistIds
+              ? Prisma.sql`AND "externalPlayerId" IN (${Prisma.join(watchlistIds)})`
+              : Prisma.empty
+          }
         ORDER BY ("nflTeam" IS NULL) ASC, "position" ASC, "fullName" ASC, "externalPlayerId" ASC
         ${
           sort === "name"
@@ -98,6 +129,7 @@ export async function GET(
           ...(position && [...Object.values(Position), "K"].includes(position)
             ? { position: position === "K" ? Position.ST : position as Position }
             : {}),
+          ...(watchlistIds ? { externalPlayerId: { in: watchlistIds } } : {}),
         },
       }),
       prisma.leagueSettings.findUnique({ where: { leagueId: id } }),
@@ -153,6 +185,15 @@ export async function GET(
           season,
         })
       : players.map((player) => ({ ...player, projected: null }));
+    const week = await currentWeek(prisma, id, season);
+    const weeklyContexts = await getWeeklyPlayerContexts({
+      leagueId: id,
+      season,
+      week,
+      externalPlayerIds: players.map((player) => player.externalPlayerId),
+      playerMap: new Map(players.map((player) => [player.externalPlayerId, player])),
+      leagueSettings: settings as unknown as Record<string, unknown> | null,
+    });
     const draftedIds = new Set(
       draft
         ? (
@@ -164,15 +205,21 @@ export async function GET(
         : [],
     );
     return NextResponse.json({
-      players: projectedPlayers.map((player) => ({
-        ...player,
-        drafted: draftedIds.has(player.externalPlayerId),
-        lastSeason: summaries.get(player.externalPlayerId) ?? null,
-      })),
+      players: projectedPlayers.map((player) => {
+        const weekly = weeklyContexts.get(player.externalPlayerId);
+        return {
+          ...player,
+          drafted: draftedIds.has(player.externalPlayerId),
+          lastSeason: summaries.get(player.externalPlayerId) ?? null,
+          cue: weekly?.cue ?? null,
+          projection: weekly?.projection ?? null,
+        };
+      }),
       page,
       limit,
       total,
       season: lastSeason,
+      week,
       sort,
       includePostseason,
     });

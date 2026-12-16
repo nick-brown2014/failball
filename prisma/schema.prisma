@@ -85,6 +85,7 @@ model User {
   createdLeagues  League[]           @relation("LeagueCreator")
   createdInvites  LeagueInvite[]
   trades          Trade[]            @relation("TradeProposer")
+  watchlist       WatchlistEntry[]
 
   @@map("users")
 }
@@ -122,6 +123,7 @@ model League {
   invites     LeagueInvite[]
   seasonRecords SeasonRecord[]
   divisions   Division[]
+  watchlist   WatchlistEntry[]
 
   @@map("leagues")
 }
@@ -665,9 +667,27 @@ model Player {
   updatedAt DateTime @updatedAt
 
   draftQueue DraftQueueEntry[]
+  watchlist  WatchlistEntry[]
 
   @@index([nflTeam])
   @@map("players")
+}
+
+model WatchlistEntry {
+  id               String   @id @default(cuid())
+  userId           String
+  leagueId         String
+  externalPlayerId String
+  note             String?
+  createdAt        DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [externalPlayerId], references: [externalPlayerId], onDelete: Cascade)
+
+  @@unique([userId, leagueId, externalPlayerId])
+  @@index([userId, leagueId])
+  @@map("watchlist_entries")
 }
 
 enum GameStatus {

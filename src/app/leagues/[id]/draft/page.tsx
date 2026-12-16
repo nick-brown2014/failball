@@ -4,9 +4,20 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PlayerDetailPanel from "@/components/draft/PlayerDetailPanel";
+import WatchlistButton from "@/components/players/WatchlistButton";
+import WatchlistCompareDrawer from "@/components/players/WatchlistCompareDrawer";
+import {
+  InjuryPill,
+  KickoffByeBadge,
+} from "@/components/players/WeeklyCues";
 import { resolveDraftOrder } from "@/lib/draft/order";
 import type { DraftLeagueSettings } from "@/lib/draft/types";
+import type {
+  WeeklyPlayerCue,
+  WeeklyProjectionSummary,
+} from "@/lib/projections/weekly";
 import { useDraftStream } from "@/lib/realtime/useDraftStream";
+import { useWatchlist } from "@/lib/watchlist/useWatchlist";
 
 type DraftPlayer = {
   externalPlayerId: string;
@@ -24,6 +35,8 @@ type DraftPlayer = {
     totalPoints: number | null;
     avgPoints: number | null;
   } | null;
+  cue?: WeeklyPlayerCue | null;
+  projection?: WeeklyProjectionSummary | null;
 };
 
 type DraftState = {
@@ -105,6 +118,9 @@ export default function DraftPage() {
   const [position, setPosition] = useState("ALL");
   const [sort, setSort] = useState("projected");
   const [query, setQuery] = useState("");
+  const [watchlistOnly, setWatchlistOnly] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const watchlist = useWatchlist(leagueId);
   const [playerPage, setPlayerPage] = useState(1);
   const [playerTotal, setPlayerTotal] = useState(0);
   const [lastSeason, setLastSeason] = useState<number | null>(null);
@@ -164,6 +180,7 @@ export default function DraftPage() {
       sort,
       limit: "60",
       page: String(page),
+      ...(watchlistOnly ? { watchlistOnly: "1" } : {}),
     });
     const response = await fetch(
       `/api/leagues/${leagueId}/draft/players?${search.toString()}`,
@@ -175,7 +192,7 @@ export default function DraftPage() {
       setPlayerTotal(data.total);
       setLastSeason(data.season);
     }
-  }, [leagueId, position, query, sort, state?.draft?.status]);
+  }, [leagueId, position, query, sort, state?.draft?.status, watchlistOnly]);
 
   useEffect(() => {
     setPlayerPage(1);
@@ -347,9 +364,24 @@ export default function DraftPage() {
               {state.league.name} · Season {state.league.season}
             </p>
           </div>
-          <div className="text-right text-sm text-gray-500">
-            <div className={`mb-1 inline-block h-2 w-2 rounded-full ${connected ? "bg-green-500" : "bg-gray-400"}`} />{" "}
-            {connected ? "Live updates connected" : "Polling for updates"}
+          <div className="flex flex-wrap items-center gap-3 text-right text-sm text-gray-500">
+            <Link
+              href={`/leagues/${leagueId}/draft/mock`}
+              className="rounded-md border border-orange-600 px-3 py-1.5 text-sm font-medium text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/30"
+            >
+              Solo Mock Draft
+            </Link>
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              Compare Watchlist ({watchlist.entries.length})
+            </button>
+            <div>
+              <div className={`mb-1 inline-block h-2 w-2 rounded-full ${connected ? "bg-green-500" : "bg-gray-400"}`} />{" "}
+              {connected ? "Live updates connected" : "Polling for updates"}
+            </div>
           </div>
         </div>
 
@@ -589,7 +621,14 @@ export default function DraftPage() {
                   </div>
                 </div>
                 )}
-                <PlayerDetailPanel player={selected} />
+                <PlayerDetailPanel
+                  player={selected}
+                  watched={selected ? watchlist.isWatched(selected.externalPlayerId) : false}
+                  watchlistBusy={selected ? watchlist.busyId === selected.externalPlayerId : false}
+                  onToggleWatchlist={(externalPlayerId) => {
+                    void watchlist.toggleWatchlist(externalPlayerId);
+                  }}
+                />
               </section>
 
               <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800 lg:col-span-2">
@@ -619,20 +658,34 @@ export default function DraftPage() {
                   </button>
                 ))}
               </div>
-              <label className="mb-3 flex items-center gap-2 text-xs text-gray-500">
-                Sort by
-                <select
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value)}
-                  className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-xs text-gray-500">
+                  Sort by
+                  <select
+                    value={sort}
+                    onChange={(event) => setSort(event.target.value)}
+                    className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+                  >
+                    {SORT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={watchlistOnly}
+                  onClick={() => setWatchlistOnly((current) => !current)}
+                  className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                    watchlistOnly
+                      ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200"
+                      : "border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                  }`}
                 >
-                  {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  {watchlistOnly ? "★ Watchlist only" : "☆ Watchlist"}
+                </button>
+              </div>
               <div className="max-h-[560px] space-y-1 overflow-y-auto">
                 {players.map((player) => {
                   const drafted = draftedIds.has(player.externalPlayerId);
@@ -647,26 +700,39 @@ export default function DraftPage() {
                       onClick={() => setSelected(player)}
                       className="flex min-w-0 flex-1 items-center justify-between text-left"
                     >
-                      <span>
-                        <span className="font-medium">{player.fullName}</span>
-                        <span className="ml-2 text-xs text-gray-500">{player.nflTeam || "FA"}</span>
-                        <span className="ml-3 text-xs text-gray-500">
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium">{player.fullName}</span>
+                          <span className="text-xs text-gray-500">{player.nflTeam || "FA"}</span>
+                          <InjuryPill status={player.injuryStatus} />
+                          <KickoffByeBadge cue={player.cue} />
+                        </span>
+                        <span className="mt-0.5 block text-xs text-gray-500">
                           <span className="block">
-                            <span className="block">
-                              {player.lastSeason
-                                ? `${player.lastSeason.totalPoints.toFixed(2)} pts · ${player.lastSeason.avgPoints.toFixed(2)} avg`
-                                : `No ${lastSeason ?? fallbackLastSeason} data`}
-                            </span>
-                            <span className="block text-xs text-gray-500">
-                              {player.projected?.totalPoints == null
-                                ? "— proj"
-                                : `${player.projected.totalPoints.toFixed(2)} proj`}
-                            </span>
+                            {player.lastSeason
+                              ? `${player.lastSeason.totalPoints.toFixed(2)} pts · ${player.lastSeason.avgPoints.toFixed(2)} avg`
+                              : `No ${lastSeason ?? fallbackLastSeason} data`}
+                          </span>
+                          <span className="block text-xs text-gray-500">
+                            {player.projected?.totalPoints == null
+                              ? "— proj"
+                              : `${player.projected.totalPoints.toFixed(2)} proj`}
                           </span>
                         </span>
                       </span>
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-700">{player.position}</span>
+                      <span className="ml-2 shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-700">{player.position}</span>
                     </button>
+                    <span className="ml-2 shrink-0">
+                      <WatchlistButton
+                        watched={watchlist.isWatched(player.externalPlayerId)}
+                        busy={watchlist.busyId === player.externalPlayerId}
+                        playerName={player.fullName}
+                        compact
+                        onToggle={() => {
+                          void watchlist.toggleWatchlist(player.externalPlayerId);
+                        }}
+                      />
+                    </span>
                     {myOrderEntry && !drafted && (
                       <button
                         disabled={busy || queued}
@@ -703,6 +769,16 @@ export default function DraftPage() {
               </section>
             </div>
           </div>
+        )}
+        {compareOpen && (
+          <WatchlistCompareDrawer
+            entries={watchlist.entries}
+            busyId={watchlist.busyId}
+            onRemove={(externalPlayerId) => {
+              void watchlist.toggleWatchlist(externalPlayerId);
+            }}
+            onClose={() => setCompareOpen(false)}
+          />
         )}
       </main>
     </div>
