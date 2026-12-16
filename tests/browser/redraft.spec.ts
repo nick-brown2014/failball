@@ -145,18 +145,29 @@ test("renders a two-week playoff series and consolation on overview and standing
     await prisma.user.upsert({ where: { id }, create: { id, email: `${id}@example.test` }, update: {} });
     await prisma.team.create({ data: { id, leagueId: "f5-league", userId: id, name: `Consolation Team ${suffix.toUpperCase()}` } });
   }
+  const division = await prisma.division.create({
+    data: { leagueId: "f5-league", name: "East" },
+  });
+  await prisma.team.update({ where: { id: "f5-home" }, data: { wins: 3 } });
+  await prisma.team.update({ where: { id: "f5-away" }, data: { wins: 2 } });
+  await prisma.team.update({ where: { id: "f5-consolation-a" }, data: { divisionId: division.id } });
   await prisma.matchup.update({
     where: { id: "f5-matchup" },
     data: { homeScore: 10, awayScore: 5, isComplete: true },
   });
   await login(page);
   await page.goto(`${league}/overview`);
+  const standings = page.getByRole("heading", { name: "League Standings" }).locator("xpath=..");
+  await expect(standings.getByRole("row").filter({ hasText: "Consolation Team A" }).getByText("Playoffs", { exact: true })).toBeVisible();
+  await expect(standings.getByRole("row").filter({ hasText: opponent }).getByText("Playoffs", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Generate bracket", exact: true }).click();
   const overview = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
   await expect(overview.getByRole("heading", { name: /Championship\s*W15–16/ })).toBeVisible();
   const firstLeg = await prisma.matchup.findFirstOrThrow({
     where: { leagueId: "f5-league", playoffRound: "CHAMPIONSHIP", week: 15 },
   });
+  expect(firstLeg.homeTeamId).toBe("f5-consolation-a");
+  expect(firstLeg.awayTeamId).toBe("f5-home");
   await prisma.matchup.update({
     where: { id: firstLeg.id },
     data: { homeScore: 12, awayScore: 7, isComplete: true },

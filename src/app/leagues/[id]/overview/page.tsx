@@ -370,6 +370,8 @@ export default function LeaguePage() {
       pointsAgainst: Number(team.pointsAgainst),
       user: team.user,
     }));
+  const hasPlayoffCutLine = standings.slice(0, playoffTeams)
+    .every((team) => team.playoffSeed !== null);
   const weeks = schedule?.weeks ?? [];
   const activeWeek =
     weeks.find((week) => week.week === selectedWeek) ?? weeks[0] ?? null;
@@ -516,8 +518,7 @@ export default function LeaguePage() {
                     const inPlayoffField = team.playoffSeed === undefined
                       ? team.rank <= playoffTeams
                       : team.playoffSeed !== null;
-                    const playoffCutLine = team.rank === playoffTeams &&
-                      standings.slice(0, playoffTeams).every((row) => row.playoffSeed !== null);
+                    const playoffCutLine = hasPlayoffCutLine && team.rank === playoffTeams;
                     return (
                     <tr
                       key={team.teamId}

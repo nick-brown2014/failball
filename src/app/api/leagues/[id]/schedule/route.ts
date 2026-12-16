@@ -96,15 +96,15 @@ export async function GET(
     );
 
     const teams = league.teams.map((team) => ({
-        teamId: team.id,
-        name: team.name,
-        wins: team.wins,
-        losses: team.losses,
-        ties: team.ties,
-        pointsFor: Number(team.pointsFor),
-        pointsAgainst: Number(team.pointsAgainst),
-        divisionId: team.divisionId,
-        user: team.user,
+      teamId: team.id,
+      name: team.name,
+      wins: team.wins,
+      losses: team.losses,
+      ties: team.ties,
+      pointsFor: Number(team.pointsFor),
+      pointsAgainst: Number(team.pointsAgainst),
+      divisionId: team.divisionId,
+      user: team.user,
     }));
     const standings = sortStandings(teams, regularSeasonMatchups)
       .map((team, index) => ({ ...team, rank: index + 1 }));
