@@ -7,6 +7,7 @@ import {
   validateTradePlayerSets,
 } from "@/lib/trades/logic";
 import { currentWeek } from "@/lib/schedule/currentWeek";
+import { effectiveTradeStatus } from "@/lib/trades/expiry";
 import { notifyTradeProposal } from "@/lib/email/notifications";
 import { getAppUrl } from "@/lib/email/send";
 import { getPlayerMap } from "@/lib/players";
@@ -129,6 +130,7 @@ export async function GET(
       },
     });
     const playerMap = await getPlayerMap();
+    const now = new Date();
 
     return NextResponse.json({
       viewer: {
@@ -137,6 +139,7 @@ export async function GET(
       },
       trades: trades.map((trade) => ({
         ...trade,
+        status: effectiveTradeStatus(trade, now),
         players: trade.players.map((player) => ({
           ...player,
           player: playerMap.get(player.externalPlayerId) ?? null,

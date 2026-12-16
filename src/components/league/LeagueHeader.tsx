@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import { useLeagueNav } from "./LeagueContext";
+import { LEAGUE_PHASE_LABELS } from "@/lib/season/lifecycle";
 
 interface NavLink {
   label: string;
@@ -21,7 +22,8 @@ export default function LeagueHeader() {
   const {
     leagueId,
     leagueName,
-    activeSeason,
+    leagueSeason,
+    phase,
     role,
     myTeamId,
     myTeamName,
@@ -103,14 +105,11 @@ export default function LeagueHeader() {
             <span className="hidden h-5 w-px bg-slate-600 sm:block" />
             <div className="min-w-0">
               <span className="block truncate text-sm font-semibold sm:text-base">{leagueName}</span>
-              {activeSeason && (
+              {phase && (
                 <span className="mt-0.5 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-700 px-2 py-0.5 text-xs text-slate-200">
-                  Season {activeSeason.season}
-                  {activeSeason.isUpcoming && (
-                    <span className="rounded bg-orange-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                      Upcoming
-                    </span>
-                  )}
+                  <span>Season {leagueSeason}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{LEAGUE_PHASE_LABELS[phase]}</span>
                 </span>
               )}
             </div>
@@ -131,6 +130,7 @@ export default function LeagueHeader() {
               {accountOpen && (
                 <div className="absolute right-0 top-full mt-2 w-44 rounded-md border border-slate-700 bg-slate-800 p-1 shadow-lg" role="menu">
                   <Link href="/dashboard" role="menuitem" className="block rounded px-3 py-2 hover:bg-slate-700">Dashboard</Link>
+                  <Link href="/inbox" role="menuitem" className="block rounded px-3 py-2 hover:bg-slate-700">Action inbox</Link>
                   <button
                     type="button"
                     role="menuitem"

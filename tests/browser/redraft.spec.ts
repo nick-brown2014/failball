@@ -46,6 +46,10 @@ test("shows division leaders and overall standings without widening the mobile p
   const standings = mobile ? "list" : "table";
   await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
   const east = page.getByRole(standings, { name: "East standings" });
+  await expect(page.getByText(/Rankings begin after the first completed matchup/)).toBeVisible();
+  await expect(east.getByText("DIV", { exact: true })).toHaveCount(0);
+  await prisma.matchup.update({ where: { id: "f5-matchup" }, data: { isComplete: true, homeScore: 20, awayScore: 10 } });
+  await page.reload();
   await expect(east.getByText("DIV", { exact: true })).toBeVisible();
   await expect(east.getByText("PF", { exact: true })).toBeInViewport();
   await expect(east.getByText("PA", { exact: true })).toBeInViewport();
@@ -105,6 +109,114 @@ test("manager joins and both teams draft", async ({ page, context }) => {
   }
 });
 
+test("lifecycle, correction, trade visibility and personal action inbox", async ({ page, request }, info) => {
+  await seed("claim");
+  await prisma.user.update({ where: { id: "f5-owner" }, data: { inboxEnabled: true } });
+  await prisma.leagueSettings.update({
+    where: { leagueId: "f5-league" }, data: { regularSeasonWeeks: 2, playoffTeams: 2 },
+  });
+  const scheduledAt = new Date(Date.now() + 3_600_000);
+  const draft = await prisma.draft.create({
+    data: { leagueId: "f5-league", scheduledAt, totalRounds: 1, secondsPerPick: 300,
+      draftOrder: { create: [{ teamId: "f5-home", position: 1 }, { teamId: "f5-away", position: 2 }] } },
+  });
+  const trade = await prisma.trade.create({
+    data: { leagueId: "f5-league", proposingTeamId: "f5-away", receivingTeamId: "f5-home",
+      proposedById: "f5-manager", expiresAt: scheduledAt },
+  });
+  const outgoing = { leagueId: "f5-league", proposingTeamId: "f5-home", receivingTeamId: "f5-away", proposedById: "f5-owner" };
+  await prisma.trade.create({ data: { ...outgoing, expiresAt: scheduledAt } });
+  await prisma.trade.create({ data: { ...outgoing, expiresAt: new Date(Date.now() - 1000) } });
+  await prisma.waiverClaim.create({
+    data: { leagueId: "f5-league", teamId: "f5-home", externalPlayerId: "103",
+      priority: 1, week: 1, status: "FAILED", failureReason: "Another team had priority", processedAt: new Date() },
+  });
+  feed.state.kickoff = scheduledAt;
+  await sync(request, `schedule?season=${season}`);
+  await login(page);
+  const capture = async (surface: string) => {
+    if (process.env.F7_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.F7_SCREENSHOTS}/${surface}-${info.project.name}.png`, fullPage: true });
+    }
+    if (info.project.name === "390px") {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    }
+  };
+  await page.getByRole("link", { name: "Action inbox" }).click();
+  await expect(page.getByRole("link", { name: /trade offer awaiting/i })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Waiver claim unsuccessful" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Draft starts soon" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Week 1 lineup reminder" })).toBeVisible();
+  await capture("inbox");
+  await page.getByRole("button", { name: /Dismiss: Trade offer/i }).click();
+  await expect(page.getByRole("link", { name: /trade offer awaiting/i })).toHaveCount(0);
+  await page.reload();
+  const preference = page.getByRole("checkbox", { name: /Enable in-app alerts/ });
+  await expect(preference).toBeChecked();
+  await expect(page.getByRole("link", { name: /trade offer awaiting/i })).toHaveCount(0);
+  await preference.click();
+  await expect(page.getByText("In-app alerts are off.")).toBeVisible();
+  await expect(preference).not.toBeChecked();
+  await preference.click();
+  await expect(preference).toBeChecked();
+  await expect(page.getByRole("link", { name: "Waiver claim unsuccessful" })).toBeVisible();
+  expect(await prisma.user.findUnique({ where: { id: "f5-owner" }, select: { emailNotificationsEnabled: true } }))
+    .toEqual({ emailNotificationsEnabled: false });
+
+  await page.goto(`${league}/trades`);
+  await expect(page.getByText("Expired", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+  await expect(page.getByText("Withdrawn", { exact: true })).toBeVisible();
+  expect(await prisma.trade.findUnique({ where: { id: trade.id } })).toMatchObject({ status: "PENDING" });
+  await capture("trade-status");
+
+  await page.goto(`${league}/overview`);
+  await expect(page.locator("header").getByText("Preseason", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start next season" })).toHaveCount(0);
+  await page.goto(`${league}/standings`);
+  await expect(page.getByText(/Rankings begin after the first completed matchup/)).toBeVisible();
+  await expect(page.getByText(/playoff spot/i)).toHaveCount(0);
+
+  await page.goto(`${league}/draft`);
+  await page.getByRole("button", { name: "Start draft", exact: true }).click();
+  await page.getByRole("button", { name: /^Casey Claim/ }).click();
+  await page.getByRole("button", { name: "Draft Casey Claim", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Correct the latest pick" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("header").getByText("Drafting", { exact: true })).toBeVisible();
+  await page.getByLabel("Reason (shown in league activity)").fill("Selected the wrong player");
+  await capture("draft-correction");
+  await page.getByRole("button", { name: "Undo latest pick" }).click();
+  await expect(page.getByText(/Draft paused/i).first()).toBeVisible();
+  expect(await prisma.draftPick.count({ where: { draftId: draft.id } })).toBe(0);
+
+  await prisma.matchup.update({ where: { id: "f5-matchup" }, data: { isComplete: true, homeScore: 20, awayScore: 10 } });
+  await page.goto(`${league}/standings`);
+  await expect(page.locator("header").getByText("In season", { exact: true })).toBeVisible();
+  const standings = info.project.name === "390px" ? page.getByRole("list", { name: "Standings" }) : page.getByRole("table");
+  await expect(standings.getByText("Projected playoff spot", { exact: true })).toHaveCount(2);
+  await capture("standings-projected");
+  await prisma.matchup.create({ data: {
+    leagueId: "f5-league", season, week: 2, homeTeamId: "f5-home", awayTeamId: "f5-away",
+    isComplete: true, homeScore: 10, awayScore: 20,
+  } });
+  await page.reload();
+  await expect(standings.getByText("Clinched playoff spot", { exact: true })).toHaveCount(2);
+  await capture("standings-clinched");
+
+  const championship = await prisma.matchup.create({ data: {
+    leagueId: "f5-league", season, week: 15, homeTeamId: "f5-home", awayTeamId: "f5-away",
+    isPlayoff: true, playoffRound: "CHAMPIONSHIP",
+  } });
+  await page.goto(`${league}/overview`);
+  await expect(page.locator("header").getByText("Playoffs", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start next season" })).toHaveCount(0);
+  await prisma.matchup.update({ where: { id: championship.id }, data: { isComplete: true, homeScore: 21, awayScore: 7 } });
+  await page.reload();
+  await expect(page.locator("header").getByText("Complete", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start next season" })).toBeVisible();
+});
+
 test("lineup saves before kickoff and locks after kickoff", async ({ page, request }, info) => {
   await seed("lineup");
   await sync(request, `schedule?season=${season}`);
@@ -148,18 +260,21 @@ test("renders a two-week playoff series and consolation on overview and standing
   const division = await prisma.division.create({
     data: { leagueId: "f5-league", name: "East" },
   });
-  await prisma.team.update({ where: { id: "f5-home" }, data: { wins: 3 } });
-  await prisma.team.update({ where: { id: "f5-away" }, data: { wins: 2 } });
   await prisma.team.update({ where: { id: "f5-consolation-a" }, data: { divisionId: division.id } });
   await prisma.matchup.update({
     where: { id: "f5-matchup" },
     data: { homeScore: 10, awayScore: 5, isComplete: true },
   });
+  await prisma.matchup.create({ data: {
+    leagueId: "f5-league", season, week: 1, homeTeamId: "f5-consolation-a", awayTeamId: "f5-consolation-b",
+    homeScore: 2, awayScore: 8, isComplete: true,
+  } });
   await login(page);
   await page.goto(`${league}/overview`);
   const standings = page.getByRole("heading", { name: "League Standings" }).locator("xpath=..");
-  await expect(standings.getByRole("row").filter({ hasText: "Consolation Team A" }).getByText("Playoffs", { exact: true })).toBeVisible();
-  await expect(standings.getByRole("row").filter({ hasText: opponent }).getByText("Playoffs", { exact: true })).toHaveCount(0);
+  await expect(standings.getByRole("row").filter({ hasText: "Consolation Team A" }).getByText("Clinched playoff spot", { exact: true })).toBeVisible();
+  await expect(standings.getByRole("row").filter({ hasText: "Consolation Team B" }).getByText("Clinched playoff spot", { exact: true })).toHaveCount(0);
+  await expect(standings.getByRole("row").filter({ hasText: opponent }).getByText("Clinched playoff spot", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Generate bracket", exact: true }).click();
   const overview = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
   await expect(overview.getByRole("heading", { name: /Championship\s*W15–16/ })).toBeVisible();
@@ -173,6 +288,8 @@ test("renders a two-week playoff series and consolation on overview and standing
     data: { homeScore: 12, awayScore: 7, isComplete: true },
   });
   await page.reload();
+  await expect(page.locator("header").getByText("Playoffs", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start next season" })).toHaveCount(0);
   for (const surface of ["overview", "standings"]) {
     if (surface === "standings") await page.goto(`${league}/standings`);
     const bracket = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");

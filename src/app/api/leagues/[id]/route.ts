@@ -4,6 +4,9 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getFinalPlayoffGameAt } from "@/lib/season/leagueSeason";
 import { resolveActiveSeason } from "@/lib/season/activeSeason";
+import { resolveLeaguePhase } from "@/lib/season/lifecycle";
+import { checkPlayoffsComplete } from "@/lib/history/seasonRecords";
+import { getPlayoffBracket } from "@/lib/schedule/playoffs";
 import type { LeagueOnboarding } from "@/lib/leagueOnboarding";
 
 export async function GET(
@@ -91,10 +94,15 @@ export async function GET(
     }
 
     const now = new Date();
-    const [finalPlayoffGameAt, draft, activeInvite, team, firstCompletedMatchup] = await Promise.all([
-      getFinalPlayoffGameAt(league.id, league.season),
+    const [bracket, firstKickoff, draft, activeInvite, team, firstCompletedMatchup] = await Promise.all([
+      getPlayoffBracket({ leagueId: id, season: league.season }),
+      prisma.game.findFirst({
+        where: { season: league.season, week: 1, kickoff: { lte: now } },
+        select: { id: true },
+      }),
       prisma.draft.findFirst({
         where: { leagueId: id },
+        orderBy: { createdAt: "desc" },
         select: { status: true, scheduledAt: true, _count: { select: { draftOrder: true } } },
       }),
       membership.role === "COMMISSIONER" ? prisma.leagueInvite.findFirst({
@@ -116,9 +124,16 @@ export async function GET(
         select: { id: true },
       }),
     ]);
+    const playoffsComplete = checkPlayoffsComplete(bracket).complete;
+    const phase = resolveLeaguePhase({
+      draftStatus: draft?.status,
+      regularSeasonStarted: !!firstKickoff || !!firstCompletedMatchup,
+      playoffBracketExists: !!bracket,
+      playoffsComplete,
+    });
     const activeSeason = resolveActiveSeason({
       leagueSeason: league.season,
-      finalPlayoffGameAt,
+      finalPlayoffGameAt: playoffsComplete ? await getFinalPlayoffGameAt(id, league.season) : null,
       now,
     });
     const onboarding: LeagueOnboarding | null = firstCompletedMatchup ? null : {
@@ -134,6 +149,8 @@ export async function GET(
       role: membership.role,
       userId: user.id,
       activeSeason,
+      phase,
+      canRollOver: membership.role === "COMMISSIONER" && playoffsComplete && league.teams.length > 0,
       onboarding,
     });
   } catch (error) {

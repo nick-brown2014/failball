@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PlayerDetailPanel from "@/components/draft/PlayerDetailPanel";
+import { useLeagueNav } from "@/components/league/LeagueContext";
 import WatchlistButton from "@/components/players/WatchlistButton";
 import WatchlistCompareDrawer from "@/components/players/WatchlistCompareDrawer";
 import {
@@ -127,6 +128,9 @@ export default function DraftPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState("");
+  const { phase, refreshLeague } = useLeagueNav();
+  const draftStatus = state?.draft?.status;
   const [error, setError] = useState("");
   const [seconds, setSeconds] = useState(0);
   const expiredDeadline = useRef<string | null>(null);
@@ -171,6 +175,10 @@ export default function DraftPage() {
   useEffect(() => {
     void fetchState();
   }, [fetchState]);
+
+  useEffect(() => {
+    if (draftStatus) refreshLeague();
+  }, [draftStatus, refreshLeague]);
 
   const fetchPlayers = useCallback(async (page = 1, append = false) => {
     if (!state?.draft?.status || state.draft.status === "COMPLETED") return;
@@ -386,6 +394,35 @@ export default function DraftPage() {
         </div>
 
         {error && <div className="mb-5 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-700">{error}</div>}
+
+        {isCommissioner && state.draft && state.picks.length > 0 && (phase === "PRESEASON" || phase === "DRAFTING") && (
+          <form className="mb-6 space-y-3 rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800" onSubmit={async (event) => {
+            event.preventDefault();
+            const pick = state.picks.at(-1);
+            if (!state.draft || !pick) return;
+            const result = await request("PATCH", `/api/leagues/${leagueId}/draft/picks`, {
+              draftId: state.draft.id, expectedPickId: pick.id, reason: correctionReason,
+            });
+            if (result) {
+              setCorrectionReason("");
+              setSelected(null);
+              await fetchPlayers(1);
+            }
+          }}>
+            <h2 className="font-semibold">Correct the latest pick</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Undo pick #{state.picks.at(-1)?.pickNumber} ({state.picks.at(-1)?.player?.fullName ?? state.picks.at(-1)?.externalPlayerId}). The draft pauses and returns to that turn. Resume it when the team is ready to pick again.
+            </p>
+            <label className="block text-sm">
+              Reason (shown in league activity)
+              <input className="mt-1 block w-full rounded border px-3 py-2" required maxLength={500}
+                value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} />
+            </label>
+            <button disabled={busy || !correctionReason.trim()} className="rounded border border-orange-600 px-3 py-2 text-sm text-orange-600 disabled:opacity-50">
+              Undo latest pick
+            </button>
+          </form>
+        )}
 
         {(!state.draft || state.draft.status === "SCHEDULED") && (
           <Lobby

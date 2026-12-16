@@ -7,7 +7,10 @@ import { generateSchedule, getSchedule, ScheduleError } from "@/lib/schedule/ser
 import {
   divisionWinnerIds,
   groupStandingsByDivision,
+  playoffSpots,
+  regularSeasonTotals,
   sortStandings,
+  standingsStatus,
 } from "@/lib/schedule/standings";
 
 async function getMembership(leagueId: string, email: string) {
@@ -58,11 +61,6 @@ export async function GET(
           select: {
             id: true,
             name: true,
-            wins: true,
-            losses: true,
-            ties: true,
-            pointsFor: true,
-            pointsAgainst: true,
             divisionId: true,
             user: { select: { id: true, name: true, email: true } },
           },
@@ -85,8 +83,12 @@ export async function GET(
     }
 
     const weeks = await getSchedule({ leagueId: id, season: league.season });
+    const regularSeasonWeeks = league.settings?.regularSeasonWeeks ?? 14;
+    const playoffTeams = league.settings?.playoffTeams ?? 6;
+    const divisionWinnersTopSeeds = league.settings?.divisionWinnersTopSeeds ?? true;
     const regularSeasonMatchups = weeks.flatMap((week) =>
       week.matchups.filter((matchup) => !matchup.isPlayoff).map((matchup) => ({
+        week: week.week,
         homeTeamId: matchup.homeTeam.id,
         awayTeamId: matchup.awayTeam.id,
         homeScore: matchup.homeScore,
@@ -94,30 +96,25 @@ export async function GET(
         isComplete: matchup.isComplete,
       })),
     );
+    const status = standingsStatus(regularSeasonMatchups, regularSeasonWeeks);
 
-    const teams = league.teams.map((team) => ({
-      teamId: team.id,
-      name: team.name,
-      wins: team.wins,
-      losses: team.losses,
-      ties: team.ties,
-      pointsFor: Number(team.pointsFor),
-      pointsAgainst: Number(team.pointsAgainst),
-      divisionId: team.divisionId,
-      user: team.user,
-    }));
-    const standings = sortStandings(teams, regularSeasonMatchups)
-      .map((team, index) => ({ ...team, rank: index + 1 }));
-    const playoffTeams = league.settings?.playoffTeams ?? 6;
-    const playoffSeeds = new Map(deriveSeasonSeeds({
+    const teams = regularSeasonTotals(
+      league.teams.map(({ id, name, divisionId, user }) => ({ teamId: id, name, divisionId, user })),
+      regularSeasonMatchups,
+    );
+    const ranked = sortStandings(teams, regularSeasonMatchups);
+    const spots = playoffSpots(ranked, regularSeasonMatchups, regularSeasonWeeks, playoffTeams, divisionWinnersTopSeeds);
+    const playoffSeeds = new Map(spots.size ? deriveSeasonSeeds({
       teams,
       regularSeasonMatchups,
-      divisionWinnersTopSeeds: league.settings?.divisionWinnersTopSeeds ?? true,
-    }).slice(0, playoffTeams).map(({ teamId, seed }) => [teamId, seed]));
+      divisionWinnersTopSeeds,
+    }).slice(0, playoffTeams).map(({ teamId, seed }) => [teamId, seed]) : []);
 
-    const winners = divisionWinnerIds(standings);
-    const rankedStandings = standings.map((team) => ({
+    const winners = status === "NOT_STARTED" ? new Set<string>() : divisionWinnerIds(ranked);
+    const rankedStandings = ranked.map((team, index) => ({
       ...team,
+      rank: status === "NOT_STARTED" ? null : index + 1,
+      playoffSpot: spots.get(team.teamId) ?? null,
       isDivisionWinner: winners.has(team.teamId),
       playoffSeed: playoffSeeds.get(team.teamId) ?? null,
     }));
@@ -133,7 +130,8 @@ export async function GET(
 
     return NextResponse.json({
       season: league.season,
-      regularSeasonWeeks: league.settings?.regularSeasonWeeks ?? 14,
+      regularSeasonWeeks,
+      standingsStatus: status,
       playoffTeams,
       weeks,
       standings: rankedStandings,

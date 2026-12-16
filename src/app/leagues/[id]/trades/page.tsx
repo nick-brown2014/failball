@@ -24,6 +24,7 @@ interface Trade {
   status: string;
   expiresAt: string;
   proposedAt: string;
+  respondedAt: string | null;
   vetoCount: number;
   vetoThreshold: number;
   notes: string | null;
@@ -92,6 +93,7 @@ export default function TradesPage() {
       }
       await loadTrades();
     } catch (err) {
+      await loadTrades().catch(() => {});
       setActionError(err instanceof Error ? err.message : "Trade action failed");
     } finally {
       setBusy(null);
@@ -162,7 +164,7 @@ export default function TradesPage() {
                   const proposingPlayers = teamPlayers(trade, trade.proposingTeamId);
                   const receivingPlayers = teamPlayers(trade, trade.receivingTeamId);
                   return (
-                    <article key={trade.id} className="rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+                    <article id={trade.id} key={trade.id} className="scroll-mt-40 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="font-semibold">
@@ -173,7 +175,7 @@ export default function TradesPage() {
                           </p>
                         </div>
                         <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold dark:bg-gray-700">
-                          {trade.status}
+                          {trade.status === "EXPIRED" ? "Expired" : trade.status === "WITHDRAWN" ? "Withdrawn" : trade.status}
                         </span>
                       </div>
                       <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -213,11 +215,16 @@ export default function TradesPage() {
                         </div>
                       </div>
                       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
-                        <span>Expires {new Date(trade.expiresAt).toLocaleString()}</span>
+                        {pending && <span>Expires {new Date(trade.expiresAt).toLocaleString()}</span>}
+                        {trade.status === "EXPIRED" && <span>Expired {new Date(trade.respondedAt ?? trade.expiresAt).toLocaleString()}</span>}
+                        {trade.status === "WITHDRAWN" && trade.respondedAt && <span>Withdrawn {new Date(trade.respondedAt).toLocaleString()}</span>}
                         <span>Vetoes {trade.vetoCount}/{trade.vetoThreshold}</span>
                       </div>
                       {trade.notes && <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{trade.notes}</p>}
                       <div className="mt-4 flex flex-wrap gap-2">
+                        {pending && trade.proposingTeamId === data.viewer.teamId && (
+                          <button onClick={() => void performAction(trade, "withdraw")} disabled={busy !== null} className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50">Withdraw</button>
+                        )}
                         {canReceive && pending && (
                           <>
                             <button onClick={() => void performAction(trade, "accept")} disabled={busy !== null} className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">

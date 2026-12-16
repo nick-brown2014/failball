@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as runDraftCron } from "@/app/api/sync/drafts/route";
-import { makeDraftPick, settleExpiredDraftPicks } from "@/lib/draft/service";
+import { makeDraftPick, settleExpiredDraftPicks, undoDraftPick } from "@/lib/draft/service";
 import prisma from "@/lib/prisma";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -115,6 +115,28 @@ describe.skipIf(!TEST_DATABASE_URL)("draft autopick with Postgres", () => {
       .rejects.toMatchObject({ code: "DRAFT_NOT_IN_PROGRESS" });
     expect(await prisma.draftPick.count({ where: { draftId } })).toBe(0);
     expect(await prisma.rosterSlot.count({ where: { teamId } })).toBe(0);
+  });
+
+  it("requires the commissioner and latest pick, then restores the roster, queue and clock atomically", async () => {
+    await makeDraftPick({ draftId, teamId, externalPlayerId: queued, expectedPick: 1 });
+    const pick = await prisma.draftPick.findFirstOrThrow({ where: { draftId } });
+    const correction = { leagueId, draftId, expectedPickId: pick.id, actorId: userId, reason: "Wrong player selected" };
+    await expect(undoDraftPick(correction)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await prisma.leagueMembership.create({ data: { leagueId, userId, role: "COMMISSIONER" } });
+    await expect(undoDraftPick({ ...correction, expectedPickId: "stale" })).rejects.toMatchObject({ code: "STALE_PICK" });
+    await prisma.lineupSnapshot.create({
+      data: { teamId, season, week: 1, externalPlayerId: queued, position: "QB", slot: "QB" },
+    });
+    await expect(undoDraftPick(correction)).resolves.toMatchObject({ status: "PAUSED", currentPick: 1, pickDeadline: null });
+    expect(await prisma.draftPick.count({ where: { draftId } })).toBe(0);
+    expect(await prisma.rosterSlot.count({ where: { teamId } })).toBe(0);
+    expect(await prisma.lineupSnapshot.count({ where: { teamId } })).toBe(0);
+    expect(await prisma.draftQueueEntry.findMany({ where: { draftId, externalPlayerId: queued } })).toMatchObject([{ position: 2 }]);
+    expect(await prisma.transaction.findMany({ where: { leagueId }, orderBy: { processedAt: "asc" } })).toMatchObject([
+      { action: expect.stringContaining("Drafted") },
+      { action: expect.stringContaining("Undid draft pick 1"), notes: expect.stringContaining(correction.reason) },
+    ]);
+    expect(await settleExpiredDraftPicks(draftId)).toEqual([]);
   });
 
   it("settles every elapsed clock in order via the authenticated cron, without a client", async () => {

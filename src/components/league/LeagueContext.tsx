@@ -2,12 +2,16 @@
 
 import { createContext, useContext } from "react";
 import type { ActiveSeason } from "@/lib/season/activeSeason";
+import type { LeaguePhase } from "@/lib/season/lifecycle";
 
 export interface LeagueNavValue {
   leagueId: string;
   leagueName: string;
   leagueSeason: number;
   activeSeason?: ActiveSeason;
+  phase?: LeaguePhase;
+  canRollOver?: boolean;
+  refreshLeague: () => void;
   role: string;
   userId: string;
   myTeamId: string | null;

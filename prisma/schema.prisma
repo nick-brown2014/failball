@@ -72,6 +72,7 @@ model User {
   image         String?
   password      String?
   emailNotificationsEnabled Boolean @default(true)
+  inboxEnabled Boolean @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -86,8 +87,20 @@ model User {
   createdInvites  LeagueInvite[]
   trades          Trade[]            @relation("TradeProposer")
   watchlist       WatchlistEntry[]
+  inboxDismissals InboxDismissal[]
 
   @@map("users")
+}
+
+model InboxDismissal {
+  userId String
+  alertKey String
+  dismissedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, alertKey])
+  @@map("inbox_dismissals")
 }
 
 // ============================================
@@ -461,6 +474,7 @@ model DraftPick {
   externalPlayerId String
   isAutopick       Boolean  @default(false)
   pickedAt         DateTime @default(now())
+  removedQueue     Json?
 
   draft Draft @relation(fields: [draftId], references: [id], onDelete: Cascade)
   team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -534,6 +548,7 @@ enum TradeStatus {
   VETOED
   EXPIRED
   COMPLETED
+  WITHDRAWN
 }
 
 model Trade {
@@ -557,6 +572,7 @@ model Trade {
   proposedBy    User          @relation("TradeProposer", fields: [proposedById], references: [id])
   players       TradePlayer[]
 
+  @@index([status, expiresAt])
   @@map("trades")
 }
 

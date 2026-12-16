@@ -144,6 +144,11 @@ function describe(entries: ActivityTransaction[]): string {
   const parts: string[] = [];
 
   for (const entry of drafted) {
+    if (entry.action.startsWith("Undid draft pick ")) {
+      const reason = entry.notes?.split("; reason: ").slice(1).join("; reason: ");
+      parts.push(`Commissioner correction for ${teamName}: ${entry.action}${reason ? `. Reason: ${reason}` : ""}`);
+      continue;
+    }
     const autopick = entry.action.toLowerCase().startsWith("auto");
     parts.push(
       `${teamName} ${autopick ? "auto-drafted" : "drafted"} ${playerLabel(entry)}`
