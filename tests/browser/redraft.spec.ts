@@ -134,8 +134,72 @@ test("lineup saves before kickoff and locks after kickoff", async ({ page, reque
   await expect(lineup.getByLabel("Locked")).toBeVisible();
 });
 
+test("renders a two-week playoff series and consolation on overview and standings", async ({ page }, info) => {
+  await seed("score");
+  await prisma.leagueSettings.update({
+    where: { leagueId: "f5-league" },
+    data: { regularSeasonWeeks: 1, playoffTeams: 2, playoffStartWeek: 15, championshipWeeks: 2, playoffReseed: false, playoffConsolation: true },
+  });
+  for (const suffix of ["a", "b"]) {
+    const id = `f5-consolation-${suffix}`;
+    await prisma.user.upsert({ where: { id }, create: { id, email: `${id}@example.test` }, update: {} });
+    await prisma.team.create({ data: { id, leagueId: "f5-league", userId: id, name: `Consolation Team ${suffix.toUpperCase()}` } });
+  }
+  const division = await prisma.division.create({
+    data: { leagueId: "f5-league", name: "East" },
+  });
+  await prisma.team.update({ where: { id: "f5-home" }, data: { wins: 3 } });
+  await prisma.team.update({ where: { id: "f5-away" }, data: { wins: 2 } });
+  await prisma.team.update({ where: { id: "f5-consolation-a" }, data: { divisionId: division.id } });
+  await prisma.matchup.update({
+    where: { id: "f5-matchup" },
+    data: { homeScore: 10, awayScore: 5, isComplete: true },
+  });
+  await login(page);
+  await page.goto(`${league}/overview`);
+  const standings = page.getByRole("heading", { name: "League Standings" }).locator("xpath=..");
+  await expect(standings.getByRole("row").filter({ hasText: "Consolation Team A" }).getByText("Playoffs", { exact: true })).toBeVisible();
+  await expect(standings.getByRole("row").filter({ hasText: opponent }).getByText("Playoffs", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Generate bracket", exact: true }).click();
+  const overview = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
+  await expect(overview.getByRole("heading", { name: /Championship\s*W15–16/ })).toBeVisible();
+  const firstLeg = await prisma.matchup.findFirstOrThrow({
+    where: { leagueId: "f5-league", playoffRound: "CHAMPIONSHIP", week: 15 },
+  });
+  expect(firstLeg.homeTeamId).toBe("f5-consolation-a");
+  expect(firstLeg.awayTeamId).toBe("f5-home");
+  await prisma.matchup.update({
+    where: { id: firstLeg.id },
+    data: { homeScore: 12, awayScore: 7, isComplete: true },
+  });
+  await page.reload();
+  for (const surface of ["overview", "standings"]) {
+    if (surface === "standings") await page.goto(`${league}/standings`);
+    const bracket = page.getByRole("heading", { name: "Playoffs", exact: true }).locator("xpath=ancestor::section");
+    await expect(bracket.getByText(/fixed bracket.*two-week championship.*consolation bracket/)).toBeVisible();
+    await expect(bracket.getByText("In progress", { exact: true })).toBeVisible();
+    await expect(bracket.getByText("12.0", { exact: true })).toBeVisible();
+    const consolation = bracket.getByRole("heading", { name: /Consolation\s*W15/ });
+    await expect(consolation).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+    if (process.env.F5_SCREENSHOTS) {
+      await bracket.screenshot({ path: `${process.env.F5_SCREENSHOTS}/playoffs-${surface}-${info.project.name}.png` });
+    }
+    if (info.project.name === "390px") {
+      await consolation.scrollIntoViewIfNeeded();
+      await expect(consolation).toBeInViewport();
+    }
+  }
+});
+
 test("manager submits a claim and completes a trade without a warm full-player fetch", async ({ page, request }) => {
   await seed("claim");
+  const drop = await prisma.transaction.create({
+    data: {
+      leagueId: "f5-league", teamId: "f5-away", type: "DROP", externalPlayerId: "103",
+      action: "Dropped Casey Claim", week: 1, season,
+    },
+  });
   await login(page);
   await page.goto(`${league}/waivers`);
   const candidate = page.getByRole("listitem").filter({ hasText: "Casey Claim" });
@@ -151,7 +215,11 @@ test("manager submits a claim and completes a trade without a warm full-player f
   await candidate.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByRole("button", { name: "Submit claim" }).click();
   await expect(page.getByText(/claim submitted/i)).toBeVisible();
-  await page.getByRole("button", { name: "Process waivers now" }).click();
+  await prisma.transaction.update({
+    where: { id: drop.id },
+    data: { processedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+  });
+  await page.getByRole("button", { name: "Process eligible waivers" }).click();
   await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
 
   await page.goto(`${league}/trades/new`);
@@ -178,10 +246,11 @@ test("scores from the fake feed, reports failures separately, and finalizes stan
   await login(page);
   const connected = page.waitForResponse((response) => response.url().includes("/api/live/stream?") && response.ok());
   await page.goto(`${league}/matchups/f5-matchup`);
-  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
   await connected;
   feed.state.deliveryFails = true;
   await sync(request, "live");
+  await expect(page.getByText("Provisional", { exact: true })).toBeVisible();
   await expect(page.getByText("6.00", { exact: true }).first()).toBeVisible();
   feed.state.chartingFails = true;
   const week = `season=${season}&week=1`;

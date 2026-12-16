@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { deriveSeasonSeeds } from "@/lib/schedule/playoffs";
 import { generateSchedule, getSchedule, ScheduleError } from "@/lib/schedule/service";
 import {
   divisionWinnerIds,
@@ -46,6 +47,7 @@ export async function GET(
             regularSeasonWeeks: true,
             playoffStartWeek: true,
             playoffTeams: true,
+            divisionWinnersTopSeeds: true,
           },
         },
         divisions: {
@@ -83,8 +85,8 @@ export async function GET(
     }
 
     const weeks = await getSchedule({ leagueId: id, season: league.season });
-    const allMatchups = weeks.flatMap((week) =>
-      week.matchups.map((matchup) => ({
+    const regularSeasonMatchups = weeks.flatMap((week) =>
+      week.matchups.filter((matchup) => !matchup.isPlayoff).map((matchup) => ({
         homeTeamId: matchup.homeTeam.id,
         awayTeamId: matchup.awayTeam.id,
         homeScore: matchup.homeScore,
@@ -93,25 +95,31 @@ export async function GET(
       })),
     );
 
-    const standings = sortStandings(
-      league.teams.map((team) => ({
-        teamId: team.id,
-        name: team.name,
-        wins: team.wins,
-        losses: team.losses,
-        ties: team.ties,
-        pointsFor: Number(team.pointsFor),
-        pointsAgainst: Number(team.pointsAgainst),
-        divisionId: team.divisionId,
-        user: team.user,
-      })),
-      allMatchups,
-    ).map((team, index) => ({ ...team, rank: index + 1 }));
+    const teams = league.teams.map((team) => ({
+      teamId: team.id,
+      name: team.name,
+      wins: team.wins,
+      losses: team.losses,
+      ties: team.ties,
+      pointsFor: Number(team.pointsFor),
+      pointsAgainst: Number(team.pointsAgainst),
+      divisionId: team.divisionId,
+      user: team.user,
+    }));
+    const standings = sortStandings(teams, regularSeasonMatchups)
+      .map((team, index) => ({ ...team, rank: index + 1 }));
+    const playoffTeams = league.settings?.playoffTeams ?? 6;
+    const playoffSeeds = new Map(deriveSeasonSeeds({
+      teams,
+      regularSeasonMatchups,
+      divisionWinnersTopSeeds: league.settings?.divisionWinnersTopSeeds ?? true,
+    }).slice(0, playoffTeams).map(({ teamId, seed }) => [teamId, seed]));
 
     const winners = divisionWinnerIds(standings);
     const rankedStandings = standings.map((team) => ({
       ...team,
       isDivisionWinner: winners.has(team.teamId),
+      playoffSeed: playoffSeeds.get(team.teamId) ?? null,
     }));
     const divisionNames = new Map(league.divisions.map((d) => [d.id, d.name]));
     const divisionStandings = groupStandingsByDivision(
@@ -126,7 +134,7 @@ export async function GET(
     return NextResponse.json({
       season: league.season,
       regularSeasonWeeks: league.settings?.regularSeasonWeeks ?? 14,
-      playoffTeams: league.settings?.playoffTeams ?? 6,
+      playoffTeams,
       weeks,
       standings: rankedStandings,
       divisions: league.divisions,
