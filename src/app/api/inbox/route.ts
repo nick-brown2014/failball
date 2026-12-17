@@ -15,9 +15,15 @@ async function viewer() {
 export async function GET() {
   const user = await viewer();
   if (!user) return NextResponse.json({ error: "Sign in to view your inbox" }, { status: 401 });
+  const alerts = user.inboxEnabled ? await getInboxAlerts(user.id) : [];
+  const receipts = alerts.length ? await prisma.inboxRead.findMany({
+    where: { userId: user.id, alertKey: { in: alerts.map((alert) => alert.key) } },
+    select: { alertKey: true },
+  }) : [];
+  const readKeys = new Set(receipts.map((receipt) => receipt.alertKey));
   return NextResponse.json({
     enabled: user.inboxEnabled,
-    alerts: user.inboxEnabled ? await getInboxAlerts(user.id) : [],
+    alerts: alerts.map((alert) => ({ ...alert, read: readKeys.has(alert.key) })),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -29,12 +35,15 @@ export async function PATCH(request: Request) {
     await prisma.user.update({ where: { id: user.id }, data: { inboxEnabled: body.enabled } });
     return NextResponse.json({ ok: true });
   }
-  if (typeof body?.dismiss !== "string" || body.dismiss.length > 160) {
+  const action = typeof body?.read === "string" ? "read" : "dismiss";
+  const alertKey = body?.[action];
+  if (typeof alertKey !== "string" || !alertKey.length || alertKey.length > 160) {
     return NextResponse.json({ error: "Invalid inbox action" }, { status: 400 });
   }
-  const alertKey = body.dismiss;
   if (user.inboxEnabled && (await getInboxAlerts(user.id)).some((alert) => alert.key === alertKey)) {
-    await prisma.inboxDismissal.createMany({ data: [{ userId: user.id, alertKey }], skipDuplicates: true });
+    const data = [{ userId: user.id, alertKey }];
+    if (action === "read") await prisma.inboxRead.createMany({ data, skipDuplicates: true });
+    else await prisma.inboxDismissal.createMany({ data, skipDuplicates: true });
   }
   return NextResponse.json({ ok: true });
 }

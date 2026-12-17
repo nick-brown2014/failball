@@ -148,15 +148,7 @@ function buildRosterRows(
 }
 
 function InjuryBadge({ status }: { status: string | null }) {
-  if (!status) {
-    return <span className="text-xs text-gray-400">Healthy</span>;
-  }
-
-  return (
-    <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
-      {status}
-    </span>
-  );
+  return <InjuryPill status={status} />;
 }
 
 export default function TeamRosterPage() {
@@ -325,15 +317,15 @@ export default function TeamRosterPage() {
 
   return (
     <div className="font-sans min-h-screen w-full">
-      <main className="container mx-auto max-w-6xl px-4 py-8">
-        <div className="relative mb-8 rounded-lg bg-slate-900 p-6 text-white shadow-lg">
+      <main className="gameday-page container mx-auto max-w-6xl px-4 py-8">
+        <div className="team-identity mb-6">
           {(data.isOwner || data.role === "COMMISSIONER") && (
             <button
               type="button"
               onClick={() => setEditOpen(true)}
               aria-label="Edit team"
               title="Edit team"
-              className="absolute right-4 top-4 rounded-md p-2 text-inverse-muted hover:bg-inverse-raised hover:text-white"
+              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-md text-muted hover:bg-subtle hover:text-ink"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -351,9 +343,15 @@ export default function TeamRosterPage() {
               </svg>
             </button>
           )}
-          <div>
-            <h1 className="text-3xl font-bold text-white">{team.name}</h1>
-            <p className="mt-1 text-inverse-muted">{team.user.name || team.user.email}</p>
+          <div className="pr-10">
+            <p className="ui-eyebrow mb-2">{data.isOwner ? "My team" : "Team roster"} · Sunday control room</p>
+            <h1 className="break-words text-3xl font-bold">{team.name}</h1>
+            <p className="mt-2 break-words text-sm text-muted">{team.user.name || team.user.email}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted">
+              <span className="score font-semibold text-ink">{team.wins}–{team.losses}–{team.ties}</span>
+              <span>Season {activeSeason?.season ?? team.league.season}</span>
+              <Link href="#weekly-lineup" className="font-semibold text-link underline underline-offset-4">Set weekly lineup ↓</Link>
+            </div>
           </div>
         </div>
         {editOpen && (
@@ -368,21 +366,124 @@ export default function TeamRosterPage() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="min-w-0 space-y-6 lg:col-span-2">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
             {rosterActionError && (
               <div className="rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
                 {rosterActionError}
               </div>
             )}
+            <section className="lineup-section ui-card p-4 sm:p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 id="weekly-lineup" className="text-xl font-semibold">Weekly Lineup</h2>
+                  <p className="mt-1 text-sm text-muted">Set your starters. Players lock at their NFL kickoff.</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Past-week lineups are snapshots and do not change with roster moves.
+                  </p>
+                  {lineup?.projectedStarterTotal != null && (
+                    <p className="mt-3 text-sm font-semibold text-link">
+                      Projected starters: <span className="score text-xl">{lineup.projectedStarterTotal.toFixed(2)}</span> pts
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="lineup-week" className="text-sm font-medium">Week</label>
+                  <select
+                    id="lineup-week"
+                    value={week}
+                    onChange={(event) => setWeek(Number(event.target.value))}
+                    className="ui-input w-20"
+                  >
+                    {Array.from({ length: lineup?.settings?.regularSeasonWeeks ?? 14 }, (_, index) => index + 1).map(
+                      (value) => <option key={value} value={value}>{value}</option>,
+                    )}
+                  </select>
+                </div>
+              </div>
+              {lineup?.weekLocked && (
+                <div className="mb-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                  This week is locked because the matchup is complete.
+                </div>
+              )}
+              {lineupError && (
+                <div className="mb-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
+                  {lineupError}
+                </div>
+              )}
+              {!lineup ? (
+                <p className="text-sm text-gray-500">Loading lineup...</p>
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                    <h3 className="ui-eyebrow">Starters · scoring lineup</h3>
+                    <span className="text-xs text-muted">Choose a slot, then save</span>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {LINEUP_SLOTS.map((slotName) => (
+                      <div key={slotName} className={`lineup-group ${slotName === "BENCH" || slotName === "IR" ? "md:col-span-2" : ""}`} data-reserve={slotName === "BENCH" || slotName === "IR"}>
+                        <h3 className="lineup-group-title">{slotName}{slotName === "BENCH" ? " · Non-scoring reserves" : slotName === "IR" ? " · Injured reserve" : " · Starter"}</h3>
+                        {(lineup.bySlot[slotName] ?? []).length === 0 ? (
+                          <p className="px-4 py-3 text-xs text-muted">Empty</p>
+                        ) : (
+                          <div>
+                            {(lineup.bySlot[slotName] ?? []).map((player) => (
+                              <div
+                                key={player.externalPlayerId}
+                                className="lineup-player"
+                              >
+                                <div className="lineup-player-name">
+                                  <span>
+                                    {player.player ? (
+                                      <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
+                                        {player.player.fullName}
+                                      </Link>
+                                    ) : player.externalPlayerId}
+                                  </span>
+                                  {player.locked && <span title="Locked" aria-label="Locked" className="lineup-lock">Locked</span>}
+                                  <select
+                                    aria-label={`Lineup slot for ${player.player?.fullName ?? player.externalPlayerId}`}
+                                    value={player.slot}
+                                    disabled={!lineup.canEdit || lineup.weekLocked || player.locked}
+                                    onChange={(event) => updateLineupSlot(player.externalPlayerId, event.target.value)}
+                                  >
+                                    {LINEUP_SLOTS.map((value) => <option key={value} value={value}>{value}</option>)}
+                                  </select>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                  <InjuryPill status={player.player?.injuryStatus ?? player.cue?.injuryStatus} />
+                                  <KickoffByeBadge cue={player.cue} />
+                                </div>
+                                <div className="mt-1">
+                                  <ProjectionBadge projection={player.projection} />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {lineup.canEdit && !lineup.weekLocked && (
+                    <button
+                      onClick={saveLineup}
+                      disabled={savingLineup}
+                      className="ui-button ui-button-primary mt-5 w-full sm:w-auto"
+                    >
+                      {savingLineup ? "Saving..." : "Save Lineup"}
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
             <section>
               <h2 className="text-2xl font-bold">{activeSeason?.season ?? team.league.season} Roster</h2>
               {activeSeason?.isUpcoming && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Upcoming season</p>
               )}
             </section>
-            <section className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+            <section className="ui-card p-3 sm:p-5" aria-label="Season roster">
+              <div>
+                <table className="roster-table" role="table">
                   <thead>
                     <tr className="border-b dark:border-gray-700">
                       <th className="w-16 px-2 py-3 text-left">Slot</th>
@@ -401,7 +502,7 @@ export default function TeamRosterPage() {
                     { title: "Injured Reserve", rows: rosterRows.ir },
                   ].map((group) => (
                     <tbody key={group.title}>
-                      <tr>
+                      <tr className="roster-group">
                         <td
                           colSpan={data.isOwner || data.role === "COMMISSIONER" ? 6 : 5}
                           className="px-2 pb-2 pt-5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
@@ -456,7 +557,7 @@ export default function TeamRosterPage() {
                                       }
                                     }}
                                     disabled={rosterBusy === row.slot.externalPlayerId}
-                                    className="rounded-md border border-red-600 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
+                                    className="ui-button ui-button-danger px-2 text-xs"
                                   >
                                     {rosterBusy === row.slot.externalPlayerId ? "Dropping..." : "Drop"}
                                   </button>
@@ -478,108 +579,10 @@ export default function TeamRosterPage() {
                 </table>
               </div>
             </section>
-            <section className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 id="weekly-lineup" className="text-xl font-semibold">Weekly Lineup</h2>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Past-week lineups are snapshots and do not change with roster moves.
-                  </p>
-                  {lineup?.projectedStarterTotal != null && (
-                    <p className="mt-1 text-sm font-semibold text-orange-600">
-                      Projected starters: {lineup.projectedStarterTotal.toFixed(2)} pts
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="lineup-week" className="text-sm font-medium">Week</label>
-                  <select
-                    id="lineup-week"
-                    value={week}
-                    onChange={(event) => setWeek(Number(event.target.value))}
-                    className="rounded-md border border-gray-300 px-2 py-1 dark:border-gray-600 dark:bg-gray-700"
-                  >
-                    {Array.from({ length: lineup?.settings?.regularSeasonWeeks ?? 14 }, (_, index) => index + 1).map(
-                      (value) => <option key={value} value={value}>{value}</option>,
-                    )}
-                  </select>
-                </div>
-              </div>
-              {lineup?.weekLocked && (
-                <div className="mb-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                  This week is locked because the matchup is complete.
-                </div>
-              )}
-              {lineupError && (
-                <div className="mb-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
-                  {lineupError}
-                </div>
-              )}
-              {!lineup ? (
-                <p className="text-sm text-gray-500">Loading lineup...</p>
-              ) : (
-                <>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {LINEUP_SLOTS.map((slotName) => (
-                      <div key={slotName} className="rounded-md border p-3 dark:border-gray-700">
-                        <h3 className="mb-2 text-sm font-semibold">{slotName}</h3>
-                        {(lineup.bySlot[slotName] ?? []).length === 0 ? (
-                          <p className="text-xs text-gray-500">Empty</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {(lineup.bySlot[slotName] ?? []).map((player) => (
-                              <div
-                                key={player.externalPlayerId}
-                                className="rounded border border-gray-100 p-2 dark:border-gray-700/60"
-                              >
-                                <div className="flex items-center gap-2 text-sm">
-                                  <span className="min-w-0 flex-1 truncate">
-                                    {player.player ? (
-                                      <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                                        {player.player.fullName}
-                                      </Link>
-                                    ) : player.externalPlayerId}
-                                  </span>
-                                  {player.locked && <span title="Locked" aria-label="Locked">🔒</span>}
-                                  <select
-                                    value={player.slot}
-                                    disabled={!lineup.canEdit || lineup.weekLocked || player.locked}
-                                    onChange={(event) => updateLineupSlot(player.externalPlayerId, event.target.value)}
-                                    className="w-24 rounded border border-gray-300 px-1 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-                                  >
-                                    {LINEUP_SLOTS.map((value) => <option key={value} value={value}>{value}</option>)}
-                                  </select>
-                                </div>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                  <InjuryPill status={player.player?.injuryStatus ?? player.cue?.injuryStatus} />
-                                  <KickoffByeBadge cue={player.cue} />
-                                </div>
-                                <div className="mt-1">
-                                  <ProjectionBadge projection={player.projection} />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {lineup.canEdit && !lineup.weekLocked && (
-                    <button
-                      onClick={saveLineup}
-                      disabled={savingLineup}
-                      className="mt-4 rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-                    >
-                      {savingLineup ? "Saving..." : "Save Lineup"}
-                    </button>
-                  )}
-                </>
-              )}
-            </section>
           </div>
 
-          <div className="space-y-6">
-            <div className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+          <div className="min-w-0 space-y-6">
+            <div className="ui-card p-5">
               <h2 className="mb-4 text-xl font-semibold">Roster Summary</h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">

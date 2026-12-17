@@ -88,6 +88,7 @@ model User {
   trades          Trade[]            @relation("TradeProposer")
   watchlist       WatchlistEntry[]
   inboxDismissals InboxDismissal[]
+  inboxReads      InboxRead[]
 
   @@map("users")
 }
@@ -101,6 +102,17 @@ model InboxDismissal {
 
   @@id([userId, alertKey])
   @@map("inbox_dismissals")
+}
+
+model InboxRead {
+  userId String
+  alertKey String
+  readAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, alertKey])
+  @@map("inbox_reads")
 }
 
 // ============================================

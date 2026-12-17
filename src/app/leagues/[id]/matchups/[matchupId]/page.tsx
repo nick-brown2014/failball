@@ -86,19 +86,17 @@ function PlayerRow({
 }) {
   return (
     <li
-      className={`rounded border p-3 ${
-        player.isStarter
-          ? "border-gray-200 dark:border-gray-700"
-          : "border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
-      }`}
+      className="matchup-player"
+      data-starter={player.isStarter}
     >
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 text-left"
+        aria-expanded={expanded}
+        className="matchup-player-toggle"
       >
         <span className="min-w-0">
-          <span className="block truncate font-medium">
+          <span className="block break-words font-semibold">
             {player.name}
             {!player.isStarter && (
               <span className="ml-2 text-xs font-normal text-gray-500">Bench</span>
@@ -115,7 +113,7 @@ function PlayerRow({
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="font-semibold">{player.points.toFixed(2)}</span>
+          <span className="score text-lg font-bold">{player.points.toFixed(2)}</span>
           <span className="text-xs text-gray-400">{expanded ? "−" : "+"}</span>
         </span>
       </button>
@@ -158,56 +156,58 @@ function TeamColumn({ side, score }: { side: MatchupSide; score: number | null }
   const bench = side.players.filter((player) => !player.isStarter);
 
   return (
-    <section className="ui-card p-5">
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">{side.teamName}</h2>
+    <section className="matchup-side">
+      <div className="matchup-team-header">
+        <div className="min-w-0">
+          <h2 className="break-words text-base font-bold sm:text-xl">{side.teamName}</h2>
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Starting lineup
             {side.projectedStarterTotal != null && (
-              <span className="ml-2 font-medium text-orange-600">
+              <span className="block font-medium text-link">
                 · Proj {side.projectedStarterTotal.toFixed(2)}
               </span>
             )}
           </p>
         </div>
-        <p className="score text-2xl font-bold text-ink">{score === null ? "—" : score.toFixed(2)}</p>
+        <p className="score matchup-total">{score === null ? "—" : score.toFixed(2)}</p>
+        <p className="ui-eyebrow">Failball points</p>
       </div>
-      <ul className="space-y-2">
-        {starters.map((player) => (
-          <PlayerRow
-            key={player.externalPlayerId}
-            player={player}
-            expanded={expanded === player.externalPlayerId}
-            onToggle={() =>
-              setExpanded((current) =>
-                current === player.externalPlayerId ? null : player.externalPlayerId,
-              )
-            }
-          />
-        ))}
-      </ul>
-      {bench.length > 0 && (
-        <div className="mt-5">
-          <h3 className="mb-2 text-sm font-semibold text-gray-500 dark:text-gray-400">
-            Bench (non-scoring)
-          </h3>
-          <ul className="space-y-2">
-            {bench.map((player) => (
-              <PlayerRow
-                key={player.externalPlayerId}
-                player={player}
-                expanded={expanded === player.externalPlayerId}
-                onToggle={() =>
-                  setExpanded((current) =>
-                    current === player.externalPlayerId ? null : player.externalPlayerId,
-                  )
-                }
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="matchup-group">
+        <h3 className="gameday-section-label">Starters <span>{starters.length} active</span></h3>
+        <ul className="space-y-2">
+          {starters.map((player) => (
+            <PlayerRow
+              key={player.externalPlayerId}
+              player={player}
+              expanded={expanded === player.externalPlayerId}
+              onToggle={() =>
+                setExpanded((current) =>
+                  current === player.externalPlayerId ? null : player.externalPlayerId,
+                )
+              }
+            />
+          ))}
+        </ul>
+        {starters.length === 0 && <p className="py-4 text-xs text-muted">No starters.</p>}
+      </div>
+      <div className="matchup-group matchup-bench">
+        <h3 className="gameday-section-label">Bench (non-scoring)</h3>
+        <ul className="space-y-2">
+          {bench.map((player) => (
+            <PlayerRow
+              key={player.externalPlayerId}
+              player={player}
+              expanded={expanded === player.externalPlayerId}
+              onToggle={() =>
+                setExpanded((current) =>
+                  current === player.externalPlayerId ? null : player.externalPlayerId,
+                )
+              }
+            />
+          ))}
+        </ul>
+        {bench.length === 0 && <p className="py-4 text-xs text-muted">No bench players.</p>}
+      </div>
     </section>
   );
 }
@@ -276,27 +276,28 @@ function MatchupDetailView({ leagueId, matchupId }: { leagueId: string; matchupI
   const badge = scoreStatus(score, scoreVersion ? scoreAgeMs(scoreVersion) : 0, snapshotStale || !liveScore);
   return (
     <div className="min-h-screen w-full font-sans">
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="gameday-page mx-auto max-w-6xl px-4 py-8">
         <Link
           href={`/leagues/${leagueId}/overview`}
           className="mb-4 inline-block text-sm text-orange-600 hover:text-orange-500"
         >
           &larr; Back to league
         </Link>
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div className="gameday-heading">
           <div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <p className="ui-eyebrow mb-2">
               {detail.matchup.isPlayoff ? "Playoff" : "Week"} {detail.matchup.week} &bull; Season{" "}
               {detail.matchup.season}
             </p>
-            <h1 className="text-3xl font-bold">
+            <h1 className="break-words text-2xl font-bold sm:text-3xl">
               {detail.away.teamName} at {detail.home.teamName}
             </h1>
           </div>
           <ScoreStatusBadge {...badge} />
         </div>
         {error && <p className="mb-4 text-sm text-amber-700 dark:text-amber-300">Unable to refresh the lineup breakdown.</p>}
-        <div className="grid gap-6 lg:grid-cols-2">
+        <p className="mb-4 text-sm text-muted">Starters score. Bench doesn’t. Tap a player to inspect scoring events.</p>
+        <div className="matchup-comparison">
           <TeamColumn side={detail.home} score={score.homeScore} />
           <TeamColumn side={detail.away} score={score.awayScore} />
         </div>

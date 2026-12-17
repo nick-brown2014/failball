@@ -48,7 +48,7 @@ export function formatFreshnessTimestamp(iso: string | null): string {
 export function InjuryPill({ status }: { status: string | null | undefined }) {
   if (!status) {
     return (
-      <span className="text-xs text-gray-400" data-testid="injury-pill">
+      <span className="weekly-healthy" data-testid="injury-pill">
         Healthy
       </span>
     );
@@ -58,11 +58,8 @@ export function InjuryPill({ status }: { status: string | null | undefined }) {
   return (
     <span
       data-testid="injury-pill"
-      className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${
-        severe
-          ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
-          : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-      }`}
+      className="weekly-cue"
+      data-tone={severe ? "danger" : "provisional"}
     >
       {status}
     </span>
@@ -75,7 +72,7 @@ export function KickoffByeBadge({ cue }: { cue: WeeklyPlayerCue | null | undefin
     return (
       <span
         data-testid="bye-badge"
-        className="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+        className="weekly-cue" data-tone="provisional"
       >
         BYE
       </span>
@@ -85,7 +82,7 @@ export function KickoffByeBadge({ cue }: { cue: WeeklyPlayerCue | null | undefin
     return (
       <span
         data-testid="kickoff-badge"
-        className="inline-flex items-center rounded bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800 dark:bg-green-900/40 dark:text-green-300"
+        className="weekly-cue" data-tone="final"
       >
         LIVE {cue.opponent ?? ""}
       </span>
@@ -95,7 +92,7 @@ export function KickoffByeBadge({ cue }: { cue: WeeklyPlayerCue | null | undefin
     return (
       <span
         data-testid="kickoff-badge"
-        className="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+        className="weekly-cue" data-tone="scheduled"
       >
         FINAL {cue.opponent ?? ""}
       </span>
@@ -105,7 +102,7 @@ export function KickoffByeBadge({ cue }: { cue: WeeklyPlayerCue | null | undefin
     return (
       <span
         data-testid="kickoff-badge"
-        className="inline-flex items-center rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+        className="weekly-cue" data-tone="scheduled"
       >
         {cue.opponent ? `${cue.opponent} · ` : ""}
         {formatKickoffTime(cue.kickoff)}
@@ -126,7 +123,7 @@ export function ProjectionBadge({
 
   if (!projection || projection.points == null) {
     return (
-      <span className="text-xs text-gray-400" data-testid="projection-badge">
+      <span className="weekly-healthy score" data-testid="projection-badge">
         Proj —
       </span>
     );
@@ -153,20 +150,15 @@ export function ProjectionBadge({
     projection.updatedAt != null;
 
   return (
-    <div className="inline-block text-left" data-testid="projection-badge">
+    <div className="weekly-projection" data-testid="projection-badge">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-semibold text-orange-600 dark:text-orange-400">
+        <span className="score text-sm font-semibold text-link">
           {projection.points.toFixed(2)} proj
         </span>
         {!compact && (
           <span
-            className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-              projection.freshness === "fresh"
-                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                : projection.freshness === "stale"
-                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-                  : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-            }`}
+            className="weekly-cue"
+            data-tone={projection.freshness === "fresh" ? "final" : projection.freshness === "stale" ? "provisional" : "scheduled"}
             title={formatFreshnessTimestamp(projection.updatedAt)}
           >
             {freshnessLabel}
@@ -180,7 +172,7 @@ export function ProjectionBadge({
               setOpen((value) => !value);
             }}
             aria-expanded={open}
-            className="text-xs text-orange-600 underline hover:text-orange-500"
+            className="weekly-breakdown-toggle"
           >
             {open ? "Hide breakdown" : "Breakdown"}
           </button>
@@ -189,7 +181,7 @@ export function ProjectionBadge({
 
       {open && (
         <div
-          className="mt-2 rounded border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-200"
+          className="weekly-breakdown"
           data-testid="projection-breakdown"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-1.5 dark:border-gray-700">

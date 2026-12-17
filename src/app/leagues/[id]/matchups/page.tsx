@@ -156,14 +156,15 @@ function Matchups({ leagueId }: { leagueId: string }) {
 
   return (
     <div className="min-h-screen w-full font-sans">
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <main className="gameday-page mx-auto max-w-6xl px-4 py-8">
+        <div className="gameday-heading">
           <div>
             <Link href={`/leagues/${leagueId}/overview`} className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500">
               &larr; Back to League
             </Link>
-            <h1 className="text-3xl font-bold">Matchups</h1>
-            <p className="text-gray-600 dark:text-gray-400">Season {schedule.season}</p>
+            <p className="ui-eyebrow mb-2">Sunday control room · Season {schedule.season}</p>
+            <h1 className="text-3xl font-bold sm:text-4xl">Matchups</h1>
+            <p className="mt-2 text-sm text-muted">The weekly scoreboard. Higher score, better disaster.</p>
           </div>
           <div className="flex items-center gap-3">
             {schedule.weeks.length > 0 && (
@@ -172,7 +173,7 @@ function Matchups({ leagueId }: { leagueId: string }) {
                 <select
                   value={selectedWeek ?? ""}
                   onChange={(event) => setSelectedWeek(Number(event.target.value))}
-                  className="rounded-md border border-gray-300 bg-white px-2 py-2 dark:border-gray-600 dark:bg-gray-800"
+                  className="ui-input w-20"
                 >
                   {schedule.weeks.map((week) => (
                     <option key={week.week} value={week.week}>{week.week}</option>
@@ -204,7 +205,7 @@ function Matchups({ leagueId }: { leagueId: string }) {
             No matchups are scheduled for week {selectedWeek}.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
             {matchups.map((matchup) => {
               const live = scoresById.get(matchup.id);
               const score = live ?? matchup;
@@ -213,13 +214,14 @@ function Matchups({ leagueId }: { leagueId: string }) {
                 <Link
                   key={matchup.id}
                   href={`/leagues/${leagueId}/matchups/${matchup.id}`}
-                  className="ui-card block p-5 hover:ring-1 hover:ring-link"
+                  className="scoreboard-card ui-card block hover:ring-1 hover:ring-link"
+                  data-viewer={matchup.homeTeam.id === teamId || matchup.awayTeam.id === teamId}
                 >
-                  <div className="mb-4 flex items-center justify-between text-xs uppercase tracking-wide text-gray-500">
+                  <div className="scoreboard-meta">
                     <ScoreStatusBadge {...badge} />
                     <span>{matchup.isPlayoff ? "Playoff · " : ""}Week {matchup.week}</span>
                   </div>
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                  <div className="scoreboard-teams">
                     <TeamSide
                       team={matchup.homeTeam}
                       score={score.homeScore}
@@ -234,6 +236,7 @@ function Matchups({ leagueId }: { leagueId: string }) {
                       align="left"
                     />
                   </div>
+                  <div className="scoreboard-footer"><span>{matchup.homeTeam.id === teamId || matchup.awayTeam.id === teamId ? "Your matchup" : "Head-to-head"}</span><span>View matchup <span aria-hidden="true">↗</span></span></div>
                 </Link>
               );
             })}
@@ -256,12 +259,12 @@ function TeamSide({
   align: "left" | "right";
 }) {
   return (
-    <div className={`min-w-0 rounded-md p-2 ${isViewer ? "bg-orange-50 ring-1 ring-orange-300 dark:bg-orange-900/20" : ""} ${align === "right" ? "text-right" : "text-left"}`}>
-      <div className="break-words font-semibold">
+    <div className={`min-w-0 ${align === "right" ? "text-right" : "text-left"}`}>
+      <div className="scoreboard-team-name">
         {team.name}
-        {isViewer && <span className="ml-2 text-xs font-normal text-orange-600">(You)</span>}
+        {isViewer && <span className="ml-1 text-xs font-semibold text-link">(You)</span>}
       </div>
-      <div className="score mt-1 text-2xl font-bold">{score === null ? "—" : score.toFixed(2)}</div>
+      <div className="score scoreboard-total">{score === null ? "—" : score.toFixed(2)}</div>
     </div>
   );
 }

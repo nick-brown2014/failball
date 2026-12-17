@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./gameday.css";
 
 /* A deliberate paper-and-ink theme, independent of OS appearance. */
 @custom-variant dark (&:where([data-theme="dark"] *));
