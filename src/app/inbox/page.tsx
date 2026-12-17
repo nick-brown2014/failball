@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Navigation from "@/components/Navigation";
+import { EmptyState } from "@/components/ui";
 
 type Inbox = {
   enabled: boolean;
@@ -60,7 +61,7 @@ export default function InboxPage() {
             </label>
             <ul className="mt-5 space-y-3">
               {inbox.alerts.map((alert) => (
-                <li key={alert.key} className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-4">
+                <li key={alert.key} className="ui-card flex flex-wrap items-start justify-between gap-3 p-5">
                   <div className="min-w-0 break-words">
                     <p className="text-xs text-gray-600 dark:text-gray-400">{alert.leagueName}</p>
                     <Link href={alert.href} className="font-semibold text-orange-600 hover:text-orange-500">{alert.title}</Link>
@@ -70,15 +71,15 @@ export default function InboxPage() {
                     </p>}
                   </div>
                   <button type="button" disabled={busy} onClick={() => void update({ dismiss: alert.key })}
-                    aria-label={`Dismiss: ${alert.title}`} className="rounded border px-2 py-1 text-sm disabled:opacity-50">
+                    aria-label={`Dismiss: ${alert.title}`} className="ui-button ui-button-secondary disabled:opacity-50">
                     Dismiss
                   </button>
                 </li>
               ))}
             </ul>
-            {!inbox.alerts.length && <p className="text-sm text-gray-600 dark:text-gray-400">
+            {!inbox.alerts.length && <EmptyState className="mt-5">
               {inbox.enabled ? "You’re all caught up." : "In-app alerts are off."}
-            </p>}
+            </EmptyState>}
           </>
         )}
       </main>

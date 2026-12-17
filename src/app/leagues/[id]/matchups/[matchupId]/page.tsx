@@ -158,7 +158,7 @@ function TeamColumn({ side, score }: { side: MatchupSide; score: number | null }
   const bench = side.players.filter((player) => !player.isStarter);
 
   return (
-    <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
+    <section className="ui-card p-5">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">{side.teamName}</h2>
@@ -171,7 +171,7 @@ function TeamColumn({ side, score }: { side: MatchupSide; score: number | null }
             )}
           </p>
         </div>
-        <p className="text-2xl font-bold text-orange-600">{score === null ? "—" : score.toFixed(2)}</p>
+        <p className="score text-2xl font-bold text-ink">{score === null ? "—" : score.toFixed(2)}</p>
       </div>
       <ul className="space-y-2">
         {starters.map((player) => (

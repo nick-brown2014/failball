@@ -333,7 +333,7 @@ export default function TeamRosterPage() {
               onClick={() => setEditOpen(true)}
               aria-label="Edit team"
               title="Edit team"
-              className="absolute right-4 top-4 rounded-md p-2 text-slate-300 hover:bg-slate-800 hover:text-white"
+              className="absolute right-4 top-4 rounded-md p-2 text-inverse-muted hover:bg-inverse-raised hover:text-white"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -353,7 +353,7 @@ export default function TeamRosterPage() {
           )}
           <div>
             <h1 className="text-3xl font-bold text-white">{team.name}</h1>
-            <p className="mt-1 text-slate-300">{team.user.name || team.user.email}</p>
+            <p className="mt-1 text-inverse-muted">{team.user.name || team.user.email}</p>
           </div>
         </div>
         {editOpen && (

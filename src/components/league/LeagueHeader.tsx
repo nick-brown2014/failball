@@ -6,6 +6,8 @@ import { signOut, useSession } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import { useLeagueNav } from "./LeagueContext";
 import { LEAGUE_PHASE_LABELS } from "@/lib/season/lifecycle";
+import Brand from "../Brand";
+import { Badge } from "../ui";
 
 interface NavLink {
   label: string;
@@ -96,77 +98,76 @@ export default function LeagueHeader() {
 
   return (
     <header className="sticky top-0 z-40 w-full shadow-sm">
-      <div className="bg-slate-900 text-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 md:flex-nowrap">
-            <Link href="/dashboard" className="shrink-0 text-lg font-bold tracking-tight">
-              Fantasy Failball
-            </Link>
-            <span className="hidden h-5 w-px bg-slate-600 sm:block" />
-            <div className="min-w-0">
-              <span className="block truncate text-sm font-semibold sm:text-base">{leagueName}</span>
-              {phase && (
-                <span className="mt-0.5 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-700 px-2 py-0.5 text-xs text-slate-200">
-                  <span>Season {leagueSeason}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{LEAGUE_PHASE_LABELS[phase]}</span>
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex min-w-0 items-center gap-3 text-sm md:shrink-0">
-            <Link href="/rules" className="hover:text-orange-300">Rules</Link>
-            <Link href="/contact" className="hover:text-orange-300">Contact</Link>
+      <div className="shell-topbar">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 md:flex-nowrap sm:px-8">
+          <Brand href="/dashboard" />
+          <div className="flex min-w-0 grow items-center justify-end gap-4 text-sm md:gap-6">
+            <Link href="/rules" className="hidden min-h-11 items-center md:inline-flex">Rules</Link>
+            <Link href="/contact" className="hidden min-h-11 items-center md:inline-flex">Contact</Link>
             <div className="relative ml-auto min-w-0" ref={accountRef}>
               <button
                 type="button"
                 aria-expanded={accountOpen}
                 aria-haspopup="menu"
                 onClick={() => setAccountOpen((open) => !open)}
-                className="max-w-full truncate rounded px-2 py-1 font-medium hover:bg-slate-800 md:max-w-40"
+                className="min-h-11 max-w-36 truncate rounded px-2 font-medium md:max-w-56"
               >
                 {session?.user?.name || session?.user?.email || "Account"} ▾
               </button>
               {accountOpen && (
-                <div className="absolute right-0 top-full mt-2 w-44 rounded-md border border-slate-700 bg-slate-800 p-1 shadow-lg" role="menu">
-                  <Link href="/dashboard" role="menuitem" className="block rounded px-3 py-2 hover:bg-slate-700">Dashboard</Link>
-                  <Link href="/inbox" role="menuitem" className="block rounded px-3 py-2 hover:bg-slate-700">Action inbox</Link>
+                <div className="shell-account-menu absolute right-0 top-full mt-2 w-44 rounded-md p-1 shadow-lg" role="menu">
+                  <Link href="/dashboard" role="menuitem" className="block rounded px-3 py-3">Dashboard</Link>
+                  <Link href="/inbox" role="menuitem" className="block rounded px-3 py-3">Action inbox</Link>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => signOut({ callbackUrl: "/" })}
-                    className="block w-full rounded px-3 py-2 text-left hover:bg-slate-700"
+                    className="block min-h-11 w-full rounded px-3 py-2 text-left"
                   >
                     Sign out
                   </button>
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      </div>
+      <div className="shell-league-banner">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8 md:py-5">
+          <div className="min-w-0 flex-1 basis-48">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2.5">
+              <span className="ui-eyebrow">Season {leagueSeason}</span>
+              {phase && <Badge tone={phase === "COMPLETE" ? "final" : "provisional"}>{LEAGUE_PHASE_LABELS[phase]}</Badge>}
+            </div>
+            <span className="block break-words text-xl font-extrabold leading-tight tracking-tight md:text-2xl">{leagueName}</span>
+            {myTeamName && <span className="mt-1 hidden text-xs text-muted md:block">Managing {myTeamName}</span>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Link href="/inbox" className="shell-inbox text-link">Action inbox</Link>
+            <Link href="/rules" className="inline-flex min-h-11 items-center md:hidden">Rules</Link>
+            <Link href="/contact" className="inline-flex min-h-11 items-center md:hidden">Contact</Link>
             <button
               type="button"
               aria-expanded={mobileOpen}
               aria-controls="league-mobile-nav"
               onClick={() => setMobileOpen((open) => !open)}
-              className="shrink-0 rounded p-1 hover:bg-slate-800 md:hidden"
+              className="ui-button ui-button-secondary min-w-11 px-3 md:hidden"
               aria-label="Toggle league navigation"
             >
-              <span className="text-xl">☰</span>
+              <span aria-hidden="true">{mobileOpen ? "✕" : "☰"}</span>
+              <span aria-hidden="true">Menu</span>
             </button>
           </div>
         </div>
       </div>
-      <div className="border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-        <div className="mx-auto hidden max-w-7xl items-center gap-1 px-4 md:flex" ref={groupRef}>
+      <div className="border-b border-line bg-surface">
+        <div className="mx-auto hidden max-w-7xl items-center gap-1 px-4 md:flex sm:px-8" ref={groupRef}>
           {items.map((item) => {
             const active = activeItem === item.label;
-            const tabClass = `border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
-              active
-                ? "border-orange-600 text-orange-600"
-                : "border-transparent text-gray-700 hover:border-orange-300 hover:text-orange-600 dark:text-gray-200"
-            }`;
+            const tabClass = "shell-tab";
             if (!item.links) {
               return (
-                <Link key={item.label} href={item.href} className={tabClass}>
+                <Link key={item.label} href={item.href} className={tabClass} data-active={active} aria-current={active ? "page" : undefined}>
                   {item.label}
                 </Link>
               );
@@ -180,13 +181,14 @@ export default function LeagueHeader() {
                   aria-haspopup="menu"
                   onClick={() => setOpenGroup(open ? null : item.label)}
                   className={tabClass}
+                  data-active={active}
                 >
                   {item.label} ▾
                 </button>
                 {open && (
-                  <div className="absolute left-0 top-full z-50 min-w-48 rounded-b-md border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800" role="menu">
+                  <div className="shell-menu absolute left-0 top-full z-50 min-w-48 p-1" role="menu">
                     {item.links.map((link) => (
-                      <Link key={link.href} href={link.href} role="menuitem" onClick={() => setOpenGroup(null)} className="block rounded px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-600 dark:text-gray-200 dark:hover:bg-gray-700">
+                      <Link key={link.href} href={link.href} role="menuitem" aria-current={pathname === link.href ? "page" : undefined} onClick={() => setOpenGroup(null)} className="block min-h-11 rounded px-3 py-3 text-sm">
                         {link.label}
                       </Link>
                     ))}
@@ -197,16 +199,17 @@ export default function LeagueHeader() {
           })}
         </div>
         {mobileOpen && (
-          <nav id="league-mobile-nav" className="space-y-3 px-4 py-4 md:hidden">
+          <nav id="league-mobile-nav" aria-label="League navigation" className="max-h-[55dvh] space-y-4 overflow-y-auto px-4 py-4 md:hidden">
             {items.map((item) => {
-              const headingClass = `border-l-4 pl-2 text-sm font-bold ${activeItem === item.label ? "border-orange-600 text-orange-600" : "border-transparent text-gray-700 dark:text-gray-200"}`;
+              const headingClass = `border-l-4 pl-3 text-sm font-bold ${activeItem === item.label ? "border-link text-link" : "border-transparent text-ink"}`;
               if (!item.links) {
                 return (
                   <Link
                     key={item.label}
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
-                    className={`block ${headingClass}`}
+                    aria-current={activeItem === item.label ? "page" : undefined}
+                    className={`flex min-h-11 items-center ${headingClass}`}
                   >
                     {item.label}
                   </Link>
@@ -215,9 +218,9 @@ export default function LeagueHeader() {
               return (
                 <div key={item.label}>
                   <div className={`mb-1 ${headingClass}`}>{item.label}</div>
-                  <div className="grid gap-1 pl-3">
+                  <div className="grid grid-cols-2 gap-1 pl-3">
                     {item.links.map((link) => (
-                      <Link key={link.href} href={link.href} onClick={() => setMobileOpen(false)} className="rounded px-2 py-1.5 text-sm text-gray-600 hover:bg-orange-50 hover:text-orange-600 dark:text-gray-300 dark:hover:bg-gray-700">
+                      <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} onClick={() => setMobileOpen(false)} className="flex min-h-11 items-center rounded px-2 py-2 text-sm text-muted hover:bg-subtle hover:text-ink">
                         {link.label}
                       </Link>
                     ))}

@@ -1,0 +1,37 @@
+/* Sunday Blooper Reel — role-based tokens, shared by every feature surface. */
+:root {
+  --surface-canvas: #f3f0e7;
+  --surface-paper: #fffdf7;
+  --surface-chalk: #f8f6ee;
+  --surface-muted: #eae7dc;
+  --ink: #202b24;
+  --ink-secondary: #414d44;
+  --ink-muted: #62685c;
+  --ink-inverse-muted: #ccd2c4;
+  --surface-inverse-raised: #344237;
+  --border-subtle: #dad8cb;
+  --border-control: #878b7d;
+  --accent: #f2bd38;
+  --accent-hover: #e1aa22;
+  --accent-ink: #805300;
+  --focus-ring: #805300;
+  --status-scheduled-surface: #f1efe6;
+  --status-scheduled-ink: #62685c;
+  --status-provisional-surface: #fff0c4;
+  --status-provisional-ink: #805300;
+  --status-final-surface: #e7eee1;
+  --status-final-ink: #34533a;
+  --status-corrected-surface: #e5ece8;
+  --status-corrected-ink: #334f47;
+  --status-danger-surface: #f9eae5;
+  --status-danger-ink: #9b3434;
+  --overlay: #202b24a6;
+  --radius-control: 0.375rem;
+  --radius-card: 0.75rem;
+  --shadow-card: 0 2px 0 #202b2407, 0 4px 16px #202b2405;
+  --motion-fast: 140ms ease;
+  /* Compatibility for feature surfaces not yet redesigned. */
+  --background: var(--surface-canvas);
+  --foreground: var(--ink);
+  --nav: var(--surface-paper);
+}
