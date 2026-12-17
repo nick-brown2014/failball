@@ -57,7 +57,7 @@ const FIXED_SLOTS: Array<[LineupSlot, Position, keyof LineupSettings]> = [
   [LineupSlot.DEF, Position.DEF, "defSlots"],
 ];
 
-const SLOT_LIMITS: Record<LineupSlot, keyof LineupSettings> = {
+export const lineupSlotLimits: Record<LineupSlot, keyof LineupSettings> = {
   [LineupSlot.QB]: "qbSlots",
   [LineupSlot.RB]: "rbSlots",
   [LineupSlot.WR]: "wrSlots",
@@ -126,9 +126,9 @@ function error(code: string, message: string, playerIds: string[] = []): LineupE
   return { code, message, playerIds };
 }
 
-function eligible(position: Position, slot: LineupSlot): boolean {
+export function isEligibleForLineupSlot(position: string, slot: LineupSlot): boolean {
   if (slot === LineupSlot.FLEX) {
-    return ([Position.RB, Position.WR, Position.TE] as Position[]).includes(position);
+    return ([Position.RB, Position.WR, Position.TE] as string[]).includes(position);
   }
   if (([LineupSlot.BENCH, LineupSlot.IR] as LineupSlot[]).includes(slot)) return true;
   return position === slot;
@@ -155,7 +155,7 @@ export function validateLineup(
       errors.push(error("DUPLICATE_PLAYER", `${assignment.externalPlayerId} appears more than once`, [assignment.externalPlayerId]));
     }
     seen.add(assignment.externalPlayerId);
-    if (!eligible(row.position, assignment.slot)) {
+    if (!isEligibleForLineupSlot(row.position, assignment.slot)) {
       errors.push(error("INELIGIBLE_SLOT", `${row.position} cannot occupy ${assignment.slot}`, [assignment.externalPlayerId]));
     }
     if (row.slotType === SlotType.IR && assignment.slot !== LineupSlot.IR) {
@@ -170,7 +170,7 @@ export function validateLineup(
 
   for (const slot of Object.values(LineupSlot)) {
     const count = assignments.filter((assignment) => assignment.slot === slot).length;
-    const limit = settings[SLOT_LIMITS[slot]];
+    const limit = settings[lineupSlotLimits[slot]];
     if (count > limit) {
       errors.push(error("SLOT_LIMIT", `${slot} has ${count} players but allows ${limit}`, assignments.filter((a) => a.slot === slot).map((a) => a.externalPlayerId)));
     }

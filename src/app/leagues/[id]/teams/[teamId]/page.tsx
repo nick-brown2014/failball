@@ -2,18 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLeagueNav } from "@/components/league/LeagueContext";
 import EditTeamModal from "@/components/league/EditTeamModal";
-import {
-  InjuryPill,
-  KickoffByeBadge,
-  ProjectionBadge,
-} from "@/components/players/WeeklyCues";
-import type {
-  WeeklyPlayerCue,
-  WeeklyProjectionSummary,
-} from "@/lib/projections/weekly";
+import { InjuryPill } from "@/components/players/WeeklyCues";
+import LineupPlayerRow, { type LineupPlayer } from "@/components/players/LineupPlayerRow";
+import { buildLineupRows, lineupSwapCandidates, swapLineupAssignments, type LineupRow } from "@/lib/lineup/swaps";
 
 interface Player {
   externalPlayerId: string;
@@ -65,29 +59,16 @@ interface RosterResponse {
   };
 }
 
-interface LineupPlayer {
-  id: string;
-  externalPlayerId: string;
-  position: string;
-  slot: string;
-  locked: boolean;
-  player: Player | null;
-  cue?: WeeklyPlayerCue | null;
-  projection?: WeeklyProjectionSummary | null;
-}
-
 interface LineupResponse {
   week: number;
   season: number;
   canEdit: boolean;
   weekLocked: boolean;
   projectedStarterTotal?: number | null;
-  settings: { regularSeasonWeeks?: number } | null;
+  settings: (SlotSettings & { regularSeasonWeeks?: number }) | null;
   slots: LineupPlayer[];
   bySlot: Record<string, LineupPlayer[]>;
 }
-
-const LINEUP_SLOTS = ["QB", "RB", "WR", "TE", "FLEX", "ST", "DEF", "BENCH", "IR"];
 
 const DEFAULT_SLOT_SETTINGS: SlotSettings = {
   qbSlots: 1,
@@ -163,6 +144,10 @@ export default function TeamRosterPage() {
   const [lineup, setLineup] = useState<LineupResponse | null>(null);
   const [lineupError, setLineupError] = useState("");
   const [savingLineup, setSavingLineup] = useState(false);
+  const [openSwap, setOpenSwap] = useState<string | null>(null);
+  const [lineupNotice, setLineupNotice] = useState("");
+  const savingRef = useRef(false);
+  const lineupRequest = useRef(0);
   const [editOpen, setEditOpen] = useState(false);
 
   const loadRoster = useCallback(async () => {
@@ -184,75 +169,84 @@ export default function TeamRosterPage() {
   }, [loadRoster]);
 
   useEffect(() => {
+    const requestId = ++lineupRequest.current;
+    const controller = new AbortController();
     setLineup(null);
     setLineupError("");
-    fetch(`/api/leagues/${params.id}/teams/${params.teamId}/lineup?week=${week}`)
+    setLineupNotice("");
+    setOpenSwap(null);
+    fetch(`/api/leagues/${params.id}/teams/${params.teamId}/lineup?week=${week}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Unable to load lineup");
-        setLineup(payload);
+        if (requestId === lineupRequest.current) setLineup(payload);
       })
-      .catch((err: Error) => setLineupError(err.message));
-  }, [params.id, params.teamId, week]);
+      .catch((err: Error) => { if (!controller.signal.aborted) setLineupError(err.message); });
+    return () => { controller.abort(); lineupRequest.current++; };
+  }, [params.id, params.teamId, week, data?.roster]);
 
-  const updateLineupSlot = (externalPlayerId: string, slot: string) => {
-    if (!lineup || !lineup.canEdit || lineup.weekLocked) return;
-    setLineup({
-      ...lineup,
-      slots: lineup.slots.map((player) =>
-        player.externalPlayerId === externalPlayerId ? { ...player, slot } : player,
-      ),
-      bySlot: Object.fromEntries(
-        LINEUP_SLOTS.map((name) => [
-          name,
-          lineup.slots
-            .map((player) =>
-              player.externalPlayerId === externalPlayerId ? { ...player, slot } : player,
-            )
-            .filter((player) => player.slot === name),
-        ]),
-      ),
-    });
-  };
-
-  const saveLineup = async () => {
-    if (!lineup) return;
+  const saveSwap = async (target: LineupRow<LineupPlayer>, candidateId: string): Promise<boolean> => {
+    if (!lineup || !lineup.canEdit || lineup.weekLocked || savingRef.current || !data) return false;
+    const irIds = new Set((data.roster.bySlotType.IR ?? []).map((player) => player.externalPlayerId));
+    const assignments = swapLineupAssignments(lineup.slots, target, candidateId, irIds);
+    if (!assignments) return false;
+    const requestId = lineupRequest.current;
+    savingRef.current = true;
     setSavingLineup(true);
     setLineupError("");
+    setLineupNotice("Saving lineup…");
     try {
       const response = await fetch(
         `/api/leagues/${params.id}/teams/${params.teamId}/lineup?week=${week}`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            assignments: lineup.slots.map((player) => ({
-              externalPlayerId: player.externalPlayerId,
-              slot: player.slot,
-            })),
-          }),
+          body: JSON.stringify({ assignments }),
         },
       );
       const payload = await response.json();
       if (!response.ok) {
         const details = (payload.errors ?? [])
           .map((item: { message: string; playerIds?: string[] }) =>
-            `${item.message}${item.playerIds?.length ? ` (${item.playerIds.join(", ")})` : ""}`,
+            `${item.message}${item.playerIds?.length ? ` (${item.playerIds.map((id) => lineup.slots.find((player) => player.externalPlayerId === id)?.player?.fullName ?? "Player").join(", ")})` : ""}`,
           )
           .join("; ");
         throw new Error(details || payload.error || "Unable to save lineup");
       }
       const refreshed = await fetch(
         `/api/leagues/${params.id}/teams/${params.teamId}/lineup?week=${week}`,
+        { cache: "no-store" },
       );
       const refreshedPayload = await refreshed.json();
       if (!refreshed.ok) {
         throw new Error(refreshedPayload.error || "Unable to refresh lineup");
       }
-      setLineup(refreshedPayload);
+      if (requestId === lineupRequest.current) {
+        setLineup(refreshedPayload);
+        setOpenSwap(null);
+        setLineupNotice("Lineup saved.");
+      }
+      return true;
     } catch (err) {
-      setLineupError(err instanceof Error ? err.message : "Unable to save lineup");
+      if (requestId === lineupRequest.current) {
+        setLineupError(err instanceof Error ? err.message : "Unable to save lineup");
+        setLineupNotice("");
+      }
+      // Kickoff may have happened with the picker open. Keep the error, but
+      // refresh authoritative locks/assignments before offering another choice.
+      try {
+        const refreshed = await fetch(`/api/leagues/${params.id}/teams/${params.teamId}/lineup?week=${week}`, { cache: "no-store" });
+        if (refreshed.ok) {
+          const current: LineupResponse = await refreshed.json();
+          if (requestId === lineupRequest.current) {
+            setLineup(current);
+            if (current.weekLocked) setOpenSwap(null);
+          }
+        }
+      } catch { /* Keep the last confirmed lineup if refresh is also unavailable. */ }
+      return false;
     } finally {
+      savingRef.current = false;
       setSavingLineup(false);
     }
   };
@@ -310,6 +304,8 @@ export default function TeamRosterPage() {
   }
 
   const { team, roster } = data;
+  const lineupRows = lineup ? buildLineupRows(lineup.slots, lineup.settings ?? data.slotSettings ?? DEFAULT_SLOT_SETTINGS) : [];
+  const irPlayerIds = new Set((roster.bySlotType.IR ?? []).map((player) => player.externalPlayerId));
   const rosterRows = buildRosterRows(
     roster.bySlotType,
     data.slotSettings ?? DEFAULT_SLOT_SETTINGS,
@@ -365,8 +361,8 @@ export default function TeamRosterPage() {
           />
         )}
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+        <div className="space-y-6">
+          <div className="flex min-w-0 flex-col gap-6">
             {rosterActionError && (
               <div className="rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
                 {rosterActionError}
@@ -391,6 +387,7 @@ export default function TeamRosterPage() {
                   <select
                     id="lineup-week"
                     value={week}
+                    disabled={savingLineup}
                     onChange={(event) => setWeek(Number(event.target.value))}
                     className="ui-input w-20"
                   >
@@ -406,72 +403,33 @@ export default function TeamRosterPage() {
                 </div>
               )}
               {lineupError && (
-                <div className="mb-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
+                <div role="alert" className="mb-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
                   {lineupError}
                 </div>
               )}
+              <p role="status" className="mb-3 min-h-5 text-xs font-semibold text-link">{lineupNotice || "Changes save automatically after you choose a player."}</p>
               {!lineup ? (
                 <p className="text-sm text-gray-500">Loading lineup...</p>
               ) : (
                 <>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                    <h3 className="ui-eyebrow">Starters · scoring lineup</h3>
-                    <span className="text-xs text-muted">Choose a slot, then save</span>
-                  </div>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {LINEUP_SLOTS.map((slotName) => (
-                      <div key={slotName} className={`lineup-group ${slotName === "BENCH" || slotName === "IR" ? "md:col-span-2" : ""}`} data-reserve={slotName === "BENCH" || slotName === "IR"}>
-                        <h3 className="lineup-group-title">{slotName}{slotName === "BENCH" ? " · Non-scoring reserves" : slotName === "IR" ? " · Injured reserve" : " · Starter"}</h3>
-                        {(lineup.bySlot[slotName] ?? []).length === 0 ? (
-                          <p className="px-4 py-3 text-xs text-muted">Empty</p>
-                        ) : (
-                          <div>
-                            {(lineup.bySlot[slotName] ?? []).map((player) => (
-                              <div
-                                key={player.externalPlayerId}
-                                className="lineup-player"
-                              >
-                                <div className="lineup-player-name">
-                                  <span>
-                                    {player.player ? (
-                                      <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                                        {player.player.fullName}
-                                      </Link>
-                                    ) : player.externalPlayerId}
-                                  </span>
-                                  {player.locked && <span title="Locked" aria-label="Locked" className="lineup-lock">Locked</span>}
-                                  <select
-                                    aria-label={`Lineup slot for ${player.player?.fullName ?? player.externalPlayerId}`}
-                                    value={player.slot}
-                                    disabled={!lineup.canEdit || lineup.weekLocked || player.locked}
-                                    onChange={(event) => updateLineupSlot(player.externalPlayerId, event.target.value)}
-                                  >
-                                    {LINEUP_SLOTS.map((value) => <option key={value} value={value}>{value}</option>)}
-                                  </select>
-                                </div>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                  <InjuryPill status={player.player?.injuryStatus ?? player.cue?.injuryStatus} />
-                                  <KickoffByeBadge cue={player.cue} />
-                                </div>
-                                <div className="mt-1">
-                                  <ProjectionBadge projection={player.projection} />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                  {[
+                    { name: "Starters · scoring lineup", slots: lineupRows.filter((row) => row.slot !== "BENCH" && row.slot !== "IR") },
+                    { name: "Bench · non-scoring reserves", slots: lineupRows.filter((row) => row.slot === "BENCH") },
+                    { name: "Injured reserve", slots: lineupRows.filter((row) => row.slot === "IR") },
+                  ].filter((group) => group.slots.length).map((group) => (
+                    <div key={group.name} className="mt-4">
+                      <h3 className="ui-eyebrow mb-2 border-t border-line pt-4">{group.name}</h3>
+                      <div className="space-y-2">
+                        {group.slots.map((row) => <LineupPlayerRow key={row.key} row={row}
+                          candidates={lineupSwapCandidates(lineup.slots, row, irPlayerIds)}
+                          open={openSwap === row.key} busy={savingLineup}
+                          disabled={!lineup.canEdit || lineup.weekLocked || !!rosterBusy || !!row.player?.locked || (!!row.player && irPlayerIds.has(row.player.externalPlayerId))}
+                          onToggle={() => setOpenSwap((current) => current === row.key ? null : row.key)}
+                          onClose={() => setOpenSwap((current) => current === row.key ? null : current)}
+                          onSwap={(candidateId) => saveSwap(row, candidateId)} />)}
                       </div>
-                    ))}
-                  </div>
-                  {lineup.canEdit && !lineup.weekLocked && (
-                    <button
-                      onClick={saveLineup}
-                      disabled={savingLineup}
-                      className="ui-button ui-button-primary mt-5 w-full sm:w-auto"
-                    >
-                      {savingLineup ? "Saving..." : "Save Lineup"}
-                    </button>
-                  )}
+                    </div>
+                  ))}
                 </>
               )}
             </section>
@@ -556,7 +514,7 @@ export default function TeamRosterPage() {
                                         );
                                       }
                                     }}
-                                    disabled={rosterBusy === row.slot.externalPlayerId}
+                                    disabled={!!rosterBusy || savingLineup}
                                     className="ui-button ui-button-danger px-2 text-xs"
                                   >
                                     {rosterBusy === row.slot.externalPlayerId ? "Dropping..." : "Drop"}

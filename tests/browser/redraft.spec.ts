@@ -223,26 +223,26 @@ test("lineup saves before kickoff and locks after kickoff", async ({ page, reque
   await login(page);
   await page.goto(ownTeam);
   const lineup = page.locator("section").filter({ has: page.getByRole("heading", { name: "Weekly Lineup" }) });
-  const slot = lineup.getByRole("link", { name: "Avery Alpha" }).locator("../..").getByRole("combobox");
-  await expect(slot).toHaveValue("BENCH");
+  const playerRow = lineup.locator('.lineup-row[data-player-id="101"]');
+  await expect(playerRow).toHaveAttribute("data-slot", "BENCH");
   if (info.project.name === "390px") {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     if (process.env.F5_SCREENSHOTS) {
       await page.screenshot({ path: `${process.env.F5_SCREENSHOTS}/team-after.png`, fullPage: true });
     }
   }
-  await slot.selectOption("QB");
   const saved = page.waitForResponse((response) => response.url().includes("/lineup?") && response.request().method() === "PUT");
-  await lineup.getByRole("button", { name: "Save Lineup" }).click();
+  await lineup.getByRole("button", { name: "Fill QB", exact: true }).click();
+  await lineup.getByRole("button", { name: "Swap in Avery Alpha for QB", exact: true }).click();
   expect((await saved).ok()).toBeTruthy();
   await page.reload();
-  await expect(slot).toHaveValue("QB");
+  await expect(playerRow).toHaveAttribute("data-slot", "QB");
 
   feed.state.kickoff = new Date("2020-09-06T17:00:00Z");
   feed.state.gameStatus = "InProgress";
   await sync(request, `schedule?season=${season}`);
   await page.reload();
-  await expect(slot).toBeDisabled();
+  await expect(lineup.getByRole("button", { name: "Swap Avery Alpha", exact: true })).toBeDisabled();
   await expect(lineup.getByLabel("Locked")).toBeVisible();
 });
 

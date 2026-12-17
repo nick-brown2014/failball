@@ -38,14 +38,23 @@
   .roster-table { width: 100%; table-layout: fixed; font-size: 0.8125rem; }
   .roster-table th, .roster-table td { overflow-wrap: anywhere; }
   .roster-group td { background: var(--surface-chalk); border-top: 1px solid var(--border-subtle); }
-  .lineup-group { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-paper); }
-  .lineup-group[data-reserve="true"] { background: var(--surface-chalk); border-style: dashed; }
-  .lineup-group-title { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-subtle); font-size: 0.75rem; font-weight: 750; }
-  .lineup-player { min-width: 0; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-subtle); }
-  .lineup-player:last-child { border-bottom: 0; }
-  .lineup-player-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
-  .lineup-player-name > :first-child { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
-  .lineup-player-name select { min-height: 2.75rem; width: 6rem; padding: 0.375rem; border: 1px solid var(--border-control); font-size: 0.75rem; }
+  .lineup-row { min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-paper); }
+  .lineup-row[data-reserve="true"] { background: var(--surface-chalk); border-style: dashed; }
+  .lineup-row-content { display: grid; grid-template-columns: 2.75rem 3.5rem minmax(0, 1fr) minmax(10rem, 16rem); align-items: center; gap: 0.75rem; min-height: 4.75rem; padding: 0.5rem 0.75rem; }
+  .lineup-swap-trigger { display: flex; min-height: 2.75rem; width: 2.75rem; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-paper); color: var(--accent-ink); }
+  .lineup-swap-trigger svg { width: 1.125rem; height: 1.125rem; }
+  .lineup-swap-trigger span { font-size: 0.5625rem; font-weight: 750; letter-spacing: 0.03em; }
+  .lineup-swap-trigger:disabled { color: var(--ink-muted); opacity: 0.6; cursor: not-allowed; }
+  .lineup-swap-trigger:hover:not(:disabled), .lineup-swap-trigger[aria-expanded="true"] { background: var(--status-provisional-surface); border-color: var(--accent-ink); }
+  .lineup-slot-label { font-size: 0.6875rem; font-weight: 750; color: var(--ink-secondary); }
+  .lineup-row-identity, .lineup-row-projection { min-width: 0; }
+  .lineup-row-name { overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 750; }
+  .lineup-row-name:hover { color: var(--accent-ink); text-decoration: underline; }
+  .lineup-swap-picker { padding: 0.75rem; border-top: 1px solid var(--border-control); background: var(--surface-chalk); }
+  .lineup-swap-choice { display: flex; min-height: 3.25rem; width: 100%; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-paper); text-align: left; overflow-wrap: anywhere; font-size: 0.8125rem; }
+  .lineup-swap-choice:hover:not(:disabled) { border-color: var(--accent-ink); background: var(--status-provisional-surface); }
+  .lineup-swap-choice > :last-child { flex-shrink: 0; }
+  .lineup-swap-choice:disabled { opacity: 0.6; cursor: wait; }
   .lineup-lock { color: var(--status-danger-ink); font-size: 0.6875rem; font-weight: 650; }
   .inbox-alert { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding: 1.25rem; border-left: 4px solid var(--accent); }
   .inbox-alert[data-read="true"] { border-left-color: var(--border-control); background: var(--surface-chalk); }
@@ -57,6 +66,11 @@
 }
 
 @media (max-width: 639px) {
+  .lineup-row-content { grid-template-columns: 2.75rem 2.5rem minmax(0, 1fr); gap: 0.25rem 0.5rem; padding: 0.5rem; }
+  .lineup-swap-trigger, .lineup-slot-label { grid-row: 1 / span 2; }
+  .lineup-row-projection { grid-column: 3; }
+  .lineup-row-projection .weekly-breakdown-toggle { min-height: 2.75rem; }
+  .lineup-row-projection .weekly-breakdown { margin-left: -6.25rem; }
   .matchup-comparison { gap: 0 0.5rem; }
   .matchup-team-header { padding: 0.875rem 0.625rem; }
   .matchup-group { padding: 0.75rem 0.375rem; }
