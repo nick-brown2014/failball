@@ -109,4 +109,30 @@ describe.skipIf(!localDb)("invite join against PostgreSQL", () => {
     expect(response?.status).toBe(200);
     expect(await (await overview()).json()).toMatchObject({ onboarding: { lineupSet: true } });
   });
+
+  it("returns a retryable conflict when a league stays locked", async () => {
+    const code = stamp.replaceAll("-", "").slice(24).toUpperCase();
+    const league = await db.league.create({
+      data: {
+        name: "Contended invite league", season: 2997, createdById: ownerId,
+        invites: { create: { code, createdById: ownerId } },
+      },
+    });
+    const request = () => new NextRequest("http://localhost/api/leagues/join", {
+      method: "POST", body: JSON.stringify({ code, teamName: "Guest Team" }),
+    });
+    try {
+      vi.mocked(getServerSession).mockResolvedValueOnce({ user: guest }).mockResolvedValueOnce({ user: guest });
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "leagues" WHERE id = ${league.id} FOR NO KEY UPDATE`;
+        const response = await join(request());
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: "JOIN_CONFLICT" });
+      });
+      expect((await join(request())).status).toBe(201);
+      expect((await db.leagueInvite.findUniqueOrThrow({ where: { code } })).usedCount).toBe(1);
+    } finally {
+      await db.league.delete({ where: { id: league.id } });
+    }
+  });
 });
