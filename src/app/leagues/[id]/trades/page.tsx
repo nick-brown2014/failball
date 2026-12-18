@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import type { BadgeTone } from "@/components/ui";
 
 interface Player {
   fullName: string;
@@ -46,6 +47,26 @@ function ownerName(owner: { name: string | null; email: string }) {
   return owner.name || owner.email;
 }
 
+function tradeStatusTone(status: string): BadgeTone {
+  switch (status) {
+    case "PENDING":
+      return "provisional";
+    case "COMPLETED":
+      return "final";
+    case "VETOED":
+    case "REJECTED":
+      return "stale";
+    default:
+      return "scheduled";
+  }
+}
+
+function tradeStatusLabel(status: string): string {
+  if (status === "EXPIRED") return "Expired";
+  if (status === "WITHDRAWN") return "Withdrawn";
+  return status;
+}
+
 export default function TradesPage() {
   const params = useParams<{ id: string }>();
   const [data, setData] = useState<TradeResponse | null>(null);
@@ -60,7 +81,9 @@ export default function TradesPage() {
     });
     const payload = await response.json();
     if (!response.ok) {
-      throw new Error(`${payload.error || "Unable to load trades"} (${payload.code || "INTERNAL_ERROR"})`);
+      throw new Error(
+        `${payload.error || "Unable to load trades"} (${payload.code || "INTERNAL_ERROR"})`,
+      );
     }
     setData(payload);
   }, [params.id]);
@@ -89,7 +112,9 @@ export default function TradesPage() {
       );
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(`${payload.error || "Trade action failed"} (${payload.code || "INTERNAL_ERROR"})`);
+        throw new Error(
+          `${payload.error || "Trade action failed"} (${payload.code || "INTERNAL_ERROR"})`,
+        );
       }
       await loadTrades();
     } catch (err) {
@@ -101,56 +126,79 @@ export default function TradesPage() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted">
+        Loading...
+      </div>
+    );
   }
   if (error || !data) {
     return (
       <div className="min-h-screen">
-        <main className="container mx-auto max-w-5xl px-4 py-8">
-          <p className="rounded-md bg-red-100 p-4 text-red-700">{error || "Unable to load trades"}</p>
+        <main className="mx-auto max-w-5xl px-4 py-8">
+          <div role="alert" className="research-callout-danger">
+            {error || "Unable to load trades"}
+          </div>
         </main>
       </div>
     );
   }
 
-  const incoming = data.trades.filter((trade) => trade.receivingTeamId === data.viewer.teamId);
-  const outgoing = data.trades.filter((trade) => trade.proposingTeamId === data.viewer.teamId);
+  const incoming = data.trades.filter(
+    (trade) => trade.receivingTeamId === data.viewer.teamId,
+  );
+  const outgoing = data.trades.filter(
+    (trade) => trade.proposingTeamId === data.viewer.teamId,
+  );
   const ownTradeIds = new Set([...incoming, ...outgoing].map((trade) => trade.id));
   const leagueTrades = data.trades.filter((trade) => !ownTradeIds.has(trade.id));
   const sections = [
-    { title: "Incoming", trades: incoming },
-    { title: "Outgoing", trades: outgoing },
-    { title: "League", trades: leagueTrades },
+    { title: "Incoming", eyebrow: "Awaiting Your Decision", trades: incoming },
+    { title: "Outgoing", eyebrow: "Your Proposals", trades: outgoing },
+    { title: "League", eyebrow: "Around the Clubhouse", trades: leagueTrades },
   ];
 
   return (
-    <div className="min-h-screen font-sans">
-      <main className="container mx-auto max-w-6xl px-4 py-8">
-        <Link href={`/leagues/${params.id}/overview`} className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500">
-          &larr; Back to league
-        </Link>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="research-page min-h-screen font-sans">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+        <header className="gameday-heading">
           <div>
-            <h1 className="text-3xl font-bold">Trades</h1>
-            <p className="text-gray-600 dark:text-gray-400">Propose and review roster trades.</p>
+            <Link
+              href={`/leagues/${params.id}/overview`}
+              className="text-sm font-semibold text-link hover:underline"
+            >
+              &larr; Back to league
+            </Link>
+            <p className="ui-eyebrow mt-3">Trade Desk</p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">Trades</h1>
+            <p className="mt-1 text-sm text-muted">Propose and review roster trades.</p>
           </div>
           <Link
             href={`/leagues/${params.id}/trades/new`}
-            className="rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700"
+            className="ui-button ui-button-primary"
           >
             Propose trade
           </Link>
-        </div>
+        </header>
+
         {actionError && (
-          <div className="mb-5 rounded-md bg-red-100 px-4 py-3 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
+          <div role="alert" className="research-callout-danger mb-5">
             {actionError}
           </div>
         )}
+
         {sections.map((section) => (
           <section key={section.title} className="mb-8">
-            <h2 className="mb-3 text-xl font-semibold">{section.title}</h2>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <div>
+                <p className="ui-eyebrow">{section.eyebrow}</p>
+                <h2 className="mt-0.5 text-xl font-bold">{section.title}</h2>
+              </div>
+              <span className="score policy-chip">{section.trades.length}</span>
+            </div>
+
             {section.trades.length === 0 ? (
-              <p className="rounded-md border border-dashed p-4 text-sm text-gray-500">No trades here.</p>
+              <div className="ui-empty py-6 text-sm">No trades here.</div>
             ) : (
               <div className="space-y-4">
                 {section.trades.map((trade) => {
@@ -163,89 +211,198 @@ export default function TradesPage() {
                   const pending = trade.status === "PENDING";
                   const proposingPlayers = teamPlayers(trade, trade.proposingTeamId);
                   const receivingPlayers = teamPlayers(trade, trade.receivingTeamId);
+                  const delta = receivingPlayers.length - proposingPlayers.length;
                   return (
-                    <article id={trade.id} key={trade.id} className="scroll-mt-40 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+                    <article
+                      id={trade.id}
+                      key={trade.id}
+                      data-pending={pending}
+                      className="ui-card trade-card scroll-mt-40"
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="font-semibold">
-                            {trade.proposingTeam.name} <span className="text-gray-400">for</span> {trade.receivingTeam.name}
+                        <div className="min-w-0">
+                          <p className="text-base font-bold text-ink">
+                            {trade.proposingTeam.name}{" "}
+                            <span className="font-normal text-muted">for</span>{" "}
+                            {trade.receivingTeam.name}
                           </p>
-                          <p className="text-xs text-gray-500">
-                            {ownerName(trade.proposingTeam.user)} &rarr; {ownerName(trade.receivingTeam.user)}
+                          <p className="mt-0.5 text-xs text-muted">
+                            {ownerName(trade.proposingTeam.user)} &rarr;{" "}
+                            {ownerName(trade.receivingTeam.user)}
                           </p>
                         </div>
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold dark:bg-gray-700">
-                          {trade.status === "EXPIRED" ? "Expired" : trade.status === "WITHDRAWN" ? "Withdrawn" : trade.status}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="score policy-chip">
+                            {proposingPlayers.length} for {receivingPlayers.length}
+                            {delta !== 0 ? ` (${delta > 0 ? `+${delta}` : delta} net)` : ""}
+                          </span>
+                          <span
+                            className="ui-badge"
+                            data-tone={tradeStatusTone(trade.status)}
+                          >
+                            {tradeStatusLabel(trade.status)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid gap-3 md:grid-cols-2">
+                        <div className="trade-side" data-direction="send">
+                          <p className="ui-eyebrow">From {trade.proposingTeam.name}</p>
+                          {proposingPlayers.length === 0 ? (
+                            <p className="mt-1.5 text-sm text-muted">No players</p>
+                          ) : (
+                            <ul className="mt-2 space-y-1.5">
+                              {proposingPlayers.map((player) => (
+                                <li
+                                  key={player.externalPlayerId}
+                                  className="flex items-center justify-between gap-2 text-sm"
+                                >
+                                  <Link
+                                    href={`/players/${player.externalPlayerId}`}
+                                    className="font-semibold text-ink hover:text-link hover:underline"
+                                  >
+                                    {player.playerName}
+                                  </Link>
+                                  {player.player?.position && (
+                                    <span className="pos-chip">{player.player.position}</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="trade-side" data-direction="receive">
+                          <p className="ui-eyebrow">From {trade.receivingTeam.name}</p>
+                          {receivingPlayers.length === 0 ? (
+                            <p className="mt-1.5 text-sm text-muted">No players</p>
+                          ) : (
+                            <ul className="mt-2 space-y-1.5">
+                              {receivingPlayers.map((player) => (
+                                <li
+                                  key={player.externalPlayerId}
+                                  className="flex items-center justify-between gap-2 text-sm"
+                                >
+                                  <Link
+                                    href={`/players/${player.externalPlayerId}`}
+                                    className="font-semibold text-ink hover:text-link hover:underline"
+                                  >
+                                    {player.playerName}
+                                  </Link>
+                                  {player.player?.position && (
+                                    <span className="pos-chip">{player.player.position}</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="score mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+                        {pending && (
+                          <span>Expires {new Date(trade.expiresAt).toLocaleString()}</span>
+                        )}
+                        {trade.status === "EXPIRED" && (
+                          <span>
+                            Expired{" "}
+                            {new Date(trade.respondedAt ?? trade.expiresAt).toLocaleString()}
+                          </span>
+                        )}
+                        {trade.status === "WITHDRAWN" && trade.respondedAt && (
+                          <span>
+                            Withdrawn {new Date(trade.respondedAt).toLocaleString()}
+                          </span>
+                        )}
+                        <span>
+                          Vetoes {trade.vetoCount}/{trade.vetoThreshold}
                         </span>
                       </div>
-                      <div className="mt-4 grid gap-3 md:grid-cols-2">
-                        <div className="rounded-md bg-orange-50 p-3 dark:bg-orange-900/20">
-                          <p className="text-xs font-semibold uppercase text-gray-500">From {trade.proposingTeam.name}</p>
-                          <p className="mt-1">
-                            {proposingPlayers.length === 0 ? (
-                              "No players"
-                            ) : (
-                              proposingPlayers.map((player, index) => (
-                                <span key={player.externalPlayerId}>
-                                  {index > 0 && ", "}
-                                  <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                                    {player.playerName}
-                                  </Link>
-                                </span>
-                              ))
-                            )}
-                          </p>
-                        </div>
-                        <div className="rounded-md bg-blue-50 p-3 dark:bg-blue-900/20">
-                          <p className="text-xs font-semibold uppercase text-gray-500">From {trade.receivingTeam.name}</p>
-                          <p className="mt-1">
-                            {receivingPlayers.length === 0 ? (
-                              "No players"
-                            ) : (
-                              receivingPlayers.map((player, index) => (
-                                <span key={player.externalPlayerId}>
-                                  {index > 0 && ", "}
-                                  <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                                    {player.playerName}
-                                  </Link>
-                                </span>
-                              ))
-                            )}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
-                        {pending && <span>Expires {new Date(trade.expiresAt).toLocaleString()}</span>}
-                        {trade.status === "EXPIRED" && <span>Expired {new Date(trade.respondedAt ?? trade.expiresAt).toLocaleString()}</span>}
-                        {trade.status === "WITHDRAWN" && trade.respondedAt && <span>Withdrawn {new Date(trade.respondedAt).toLocaleString()}</span>}
-                        <span>Vetoes {trade.vetoCount}/{trade.vetoThreshold}</span>
-                      </div>
-                      {trade.notes && <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{trade.notes}</p>}
+
+                      {trade.notes && (
+                        <p className="mt-2.5 rounded border border-line bg-[var(--surface-chalk)] px-3 py-2 text-sm text-ink">
+                          {trade.notes}
+                        </p>
+                      )}
+
                       <div className="mt-4 flex flex-wrap gap-2">
                         {pending && trade.proposingTeamId === data.viewer.teamId && (
-                          <button onClick={() => void performAction(trade, "withdraw")} disabled={busy !== null} className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50">Withdraw</button>
+                          <button
+                            type="button"
+                            onClick={() => void performAction(trade, "withdraw")}
+                            disabled={busy !== null}
+                            className="ui-button ui-button-secondary min-h-10 px-3.5 py-1.5 text-sm"
+                          >
+                            Withdraw
+                          </button>
                         )}
                         {canReceive && pending && (
                           <>
-                            <button onClick={() => void performAction(trade, "accept")} disabled={busy !== null} className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+                            <button
+                              type="button"
+                              onClick={() => void performAction(trade, "accept")}
+                              disabled={busy !== null}
+                              className="ui-button ui-button-primary min-h-10 px-4 py-1.5 text-sm"
+                            >
                               {busy === `${trade.id}:accept` ? "Accepting..." : "Accept"}
                             </button>
-                            <button onClick={() => void performAction(trade, "reject")} disabled={busy !== null} className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50">Reject</button>
-                            <Link href={`/leagues/${params.id}/trades/new?counterTradeId=${trade.id}`} className="rounded-md border border-orange-600 px-3 py-1.5 text-sm text-orange-600">Counter</Link>
+                            <button
+                              type="button"
+                              onClick={() => void performAction(trade, "reject")}
+                              disabled={busy !== null}
+                              className="ui-button ui-button-secondary min-h-10 px-3.5 py-1.5 text-sm"
+                            >
+                              Reject
+                            </button>
+                            <Link
+                              href={`/leagues/${params.id}/trades/new?counterTradeId=${trade.id}`}
+                              className="ui-button ui-button-secondary min-h-10 px-3.5 py-1.5 text-sm"
+                            >
+                              Counter
+                            </Link>
                           </>
                         )}
                         {canVeto && (
-                          <button onClick={() => void performAction(trade, "veto")} disabled={busy !== null} className="rounded-md border border-red-600 px-3 py-1.5 text-sm text-red-600 disabled:opacity-50">Veto</button>
+                          <button
+                            type="button"
+                            onClick={() => void performAction(trade, "veto")}
+                            disabled={busy !== null}
+                            className="ui-button ui-button-danger min-h-10 px-3.5 py-1.5 text-sm"
+                          >
+                            Veto
+                          </button>
                         )}
                         {data.viewer.role === "COMMISSIONER" && pending && (
                           <>
-                            <button onClick={() => void performAction(trade, "force_approve")} disabled={busy !== null} className="rounded-md bg-purple-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">Force approve</button>
-                            <button onClick={() => void performAction(trade, "force_veto")} disabled={busy !== null} className="rounded-md border border-purple-600 px-3 py-1.5 text-sm text-purple-600 disabled:opacity-50">Force veto</button>
+                            <button
+                              type="button"
+                              onClick={() => void performAction(trade, "force_approve")}
+                              disabled={busy !== null}
+                              className="ui-button ui-button-secondary min-h-10 px-3.5 py-1.5 text-sm"
+                            >
+                              Force approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void performAction(trade, "force_veto")}
+                              disabled={busy !== null}
+                              className="ui-button ui-button-danger min-h-10 px-3.5 py-1.5 text-sm"
+                            >
+                              Force veto
+                            </button>
                           </>
                         )}
-                        {data.viewer.role === "COMMISSIONER" && trade.status === "COMPLETED" && (
-                          <button onClick={() => void performAction(trade, "force_veto")} disabled={busy !== null} className="rounded-md border border-purple-600 px-3 py-1.5 text-sm text-purple-600 disabled:opacity-50">Force veto</button>
-                        )}
+                        {data.viewer.role === "COMMISSIONER" &&
+                          trade.status === "COMPLETED" && (
+                            <button
+                              type="button"
+                              onClick={() => void performAction(trade, "force_veto")}
+                              disabled={busy !== null}
+                              className="ui-button ui-button-danger min-h-10 px-3.5 py-1.5 text-sm"
+                            >
+                              Force veto
+                            </button>
+                          )}
                       </div>
                     </article>
                   );

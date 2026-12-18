@@ -73,16 +73,19 @@ export default function FreeAgentsPage() {
   const [pendingAdd, setPendingAdd] = useState<Player | null>(null);
   const [dropId, setDropId] = useState("");
 
-  const loadRoster = useCallback(async (nextTeamId: string) => {
-    const response = await fetch(
-      `/api/leagues/${leagueId}/teams/${nextTeamId}/roster`,
-      { cache: "no-store" },
-    );
-    const payload = (await response.json()) as RosterPayload;
-    if (!response.ok) throw new Error(payload.error || "Unable to load roster");
-    setRoster(payload.roster.slots);
-    setRosterCount(payload.roster.counts.total);
-  }, [leagueId]);
+  const loadRoster = useCallback(
+    async (nextTeamId: string) => {
+      const response = await fetch(
+        `/api/leagues/${leagueId}/teams/${nextTeamId}/roster`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json()) as RosterPayload;
+      if (!response.ok) throw new Error(payload.error || "Unable to load roster");
+      setRoster(payload.roster.slots);
+      setRosterCount(payload.roster.counts.total);
+    },
+    [leagueId],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +104,9 @@ export default function FreeAgentsPage() {
         setTeamName(ownTeam.name);
         await loadRoster(ownTeam.id);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Unable to load free agents");
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Unable to load free agents");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -184,16 +189,20 @@ export default function FreeAgentsPage() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted">
+        Loading...
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div className="font-sans min-h-screen w-full">
-        <main className="container mx-auto max-w-3xl px-4 py-12 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Unable to Load Free Agents</h1>
-          <p className="mb-4 text-gray-600 dark:text-gray-400">{error}</p>
-          <Link href={`/leagues/${leagueId}/overview`} className="text-orange-600 hover:text-orange-500">
+      <div className="min-h-screen w-full font-sans">
+        <main className="mx-auto max-w-3xl px-4 py-12 text-center">
+          <h1 className="mb-3 text-2xl font-bold">Unable to Load Free Agents</h1>
+          <p className="mb-4 text-muted">{error}</p>
+          <Link href={`/leagues/${leagueId}/overview`} className="font-semibold text-link hover:underline">
             Return to league
           </Link>
         </main>
@@ -201,35 +210,41 @@ export default function FreeAgentsPage() {
     );
   }
 
+  const dropSlot = roster.find((slot) => slot.externalPlayerId === dropId);
+
   return (
-    <div className="font-sans min-h-screen w-full">
-      <main className="container mx-auto max-w-5xl px-4 py-8">
-        <Link href={`/leagues/${leagueId}/overview`} className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500">
-          &larr; Back to league
-        </Link>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="research-page min-h-screen w-full font-sans">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+        <header className="gameday-heading">
           <div>
-            <h1 className="text-3xl font-bold">Free Agents</h1>
-            <p className="text-gray-600 dark:text-gray-400">
-              Add players to {teamName} ({rosterCount} rostered)
+            <Link
+              href={`/leagues/${leagueId}/overview`}
+              className="text-sm font-semibold text-link hover:underline"
+            >
+              &larr; Back to league
+            </Link>
+            <p className="ui-eyebrow mt-3">Player Market</p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">Free Agents</h1>
+            <p className="mt-1 text-sm text-muted">
+              Add players to {teamName} (<span className="score">{rosterCount}</span> rostered)
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="research-meta-strip">
+            <span className="score policy-chip">
+              {total} available player{total === 1 ? "" : "s"}
+            </span>
             <button
               type="button"
               onClick={() => setCompareOpen(true)}
-              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+              className="ui-button ui-button-secondary"
             >
               Compare Watchlist ({watchlist.entries.length})
             </button>
-            <span className="text-sm text-gray-500 dark:text-gray-400">
-              {total} available player{total === 1 ? "" : "s"}
-            </span>
           </div>
-        </div>
+        </header>
 
-        <section className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
+        <section className="ui-card research-section">
+          <div className="research-toolbar">
             <input
               value={query}
               onChange={(event) => {
@@ -237,50 +252,60 @@ export default function FreeAgentsPage() {
                 setPage(1);
               }}
               placeholder="Search by name"
-              className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+              className="ui-input"
             />
             <select
+              aria-label="Filter by position"
               value={position}
               onChange={(event) => {
                 setPosition(event.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+              className="ui-input"
             >
               <option value="">All positions</option>
-              {POSITIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+              {POSITIONS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
             </select>
             <button
               type="button"
               aria-pressed={watchlistOnly}
+              data-active={watchlistOnly}
               onClick={() => {
                 setWatchlistOnly((current) => !current);
                 setPage(1);
               }}
-              className={`rounded-md border px-3 py-2 text-sm font-medium ${
-                watchlistOnly
-                  ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200"
-                  : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
-              }`}
+              className="research-pill research-pill-watch min-h-11 px-3.5 text-sm"
             >
               {watchlistOnly ? "★ Watchlist only" : "☆ Watchlist"}
             </button>
           </div>
 
           {actionError && (
-            <div className="mt-4 rounded-md bg-red-100 px-3 py-2 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">
+            <div role="alert" className="research-callout-danger mt-4">
               {actionError}
             </div>
           )}
 
           {pendingAdd && (
-            <div className="mt-4 rounded-md border border-orange-300 bg-orange-50 p-4 dark:border-orange-700 dark:bg-orange-900/20">
-              <p className="font-medium">Your roster is full. Drop a player to add {pendingAdd.fullName}.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+            <div className="research-callout mt-4">
+              <p className="font-bold">
+                Your roster is full. Drop a player to add {pendingAdd.fullName}.
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Roster impact: + {pendingAdd.fullName} ({pendingAdd.position})
+                {dropSlot
+                  ? ` · − ${dropSlot.player?.fullName ?? dropSlot.externalPlayerId}`
+                  : " · Choose a player to release"}
+              </p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                 <select
                   value={dropId}
                   onChange={(event) => setDropId(event.target.value)}
-                  className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                  className="ui-input flex-1"
                 >
                   <option value="">Choose a player to drop</option>
                   {roster.map((slot) => (
@@ -289,52 +314,61 @@ export default function FreeAgentsPage() {
                     </option>
                   ))}
                 </select>
-                <button
-                  onClick={() => void submitTransaction(pendingAdd, dropId)}
-                  disabled={!dropId || busy !== null}
-                  className="rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-                >
-                  Add and drop
-                </button>
-                <button
-                  onClick={() => setPendingAdd(null)}
-                  className="rounded-md border border-gray-300 px-4 py-2 dark:border-gray-600"
-                >
-                  Cancel
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void submitTransaction(pendingAdd, dropId)}
+                    disabled={!dropId || busy !== null}
+                    className="ui-button ui-button-primary flex-1 sm:flex-none"
+                  >
+                    Add and drop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingAdd(null)}
+                    className="ui-button ui-button-secondary"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
-          <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
-            {searching ? "Searching..." : `Page ${page}`}
-          </p>
-          <ul className="mt-2 divide-y dark:divide-gray-700">
+          <div className="mt-4 flex items-center justify-between text-xs font-semibold text-muted">
+            <span>{searching ? "Searching..." : `Page ${page}`}</span>
+            <span className="score">{players.length} shown</span>
+          </div>
+
+          <ul className="research-list mt-3">
             {players.map((player) => (
-              <li key={player.externalPlayerId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">
-                      <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                        {player.fullName}
-                      </Link>
-                    </p>
+              <li key={player.externalPlayerId} className="research-row">
+                <div className="research-row-main">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="pos-chip">{player.position}</span>
+                    <Link
+                      href={`/players/${player.externalPlayerId}`}
+                      className="research-row-name"
+                    >
+                      {player.fullName}
+                    </Link>
+                    <span className="text-xs font-semibold text-muted">
+                      {player.nflTeam || "FA"}
+                    </span>
                     <InjuryPill status={player.injuryStatus} />
                     <KickoffByeBadge cue={player.cue} />
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {player.position} &bull; {player.nflTeam || "FA"}
-                  </p>
-                  <div className="mt-1">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <ProjectionBadge projection={player.projection} />
+                    {player.eligibility?.reason && (
+                      <span className="policy-chip">
+                        {waiverAvailabilityLabel(player.eligibility, timeZone)}
+                      </span>
+                    )}
                   </div>
-                  {player.eligibility?.reason && (
-                    <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">
-                      {waiverAvailabilityLabel(player.eligibility, timeZone)}
-                    </p>
-                  )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+
+                <div className="research-row-actions">
                   <WatchlistButton
                     watched={watchlist.isWatched(player.externalPlayerId)}
                     busy={watchlist.busyId === player.externalPlayerId}
@@ -346,17 +380,20 @@ export default function FreeAgentsPage() {
                   {player.eligibility?.claimsOpen ? (
                     <Link
                       href={`/leagues/${leagueId}/waivers?q=${encodeURIComponent(player.fullName)}`}
-                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white! hover:bg-orange-700"
+                      className="ui-button ui-button-primary min-h-9 px-3.5 py-1.5 text-xs"
                     >
                       Claim
                     </Link>
                   ) : player.eligibility?.reason === "processing" ? (
-                    <span className="text-sm font-medium text-gray-500 dark:text-gray-400">On waivers</span>
+                    <span className="ui-badge" data-tone="scheduled">
+                      On waivers
+                    </span>
                   ) : (
                     <button
+                      type="button"
                       onClick={() => void submitTransaction(player)}
                       disabled={busy !== null}
-                      className="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+                      className="ui-button ui-button-primary min-h-9 px-3.5 py-1.5 text-xs"
                     >
                       {busy === player.externalPlayerId ? "Adding..." : "Add"}
                     </button>
@@ -365,30 +402,36 @@ export default function FreeAgentsPage() {
               </li>
             ))}
           </ul>
+
           {players.length === 0 && !searching && (
-            <p className="py-4 text-sm text-gray-500 dark:text-gray-400">
+            <div className="ui-empty mt-3 text-sm">
               {watchlistOnly
                 ? "No saved watchlist players match the current filter."
                 : "No free agents match the current filter."}
-            </p>
+            </div>
           )}
-          <div className="mt-5 flex justify-between">
+
+          <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
             <button
+              type="button"
               onClick={() => setPage((current) => Math.max(1, current - 1))}
               disabled={page === 1 || searching}
-              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600"
+              className="ui-button ui-button-secondary min-h-9 px-3.5 py-1.5 text-xs"
             >
               Previous
             </button>
+            <span className="score text-xs text-muted">Page {page}</span>
             <button
+              type="button"
               onClick={() => setPage((current) => current + 1)}
               disabled={!hasMore || searching}
-              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600"
+              className="ui-button ui-button-secondary min-h-9 px-3.5 py-1.5 text-xs"
             >
               Next
             </button>
           </div>
         </section>
+
         {compareOpen && (
           <WatchlistCompareDrawer
             entries={watchlist.entries}

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import Navigation from "@/components/Navigation";
+import { InjuryPill } from "@/components/players/WeeklyCues";
 
 interface Player {
   externalPlayerId: string;
@@ -56,7 +57,9 @@ function statLabel(field: string): string {
 
 function statValue(value: unknown): string {
   if (value == null || value === "") return "—";
-  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? String(value) : value.toFixed(2);
+  }
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return String(value).replaceAll("_", " ");
 }
@@ -72,9 +75,10 @@ export default function PlayerPage() {
   const loadPlayer = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/players/${encodeURIComponent(params.externalPlayerId)}`, {
-        cache: "no-store",
-      });
+      const response = await fetch(
+        `/api/players/${encodeURIComponent(params.externalPlayerId)}`,
+        { cache: "no-store" },
+      );
       const payload = await response.json();
       if (!response.ok) {
         setErrorCode(payload.code || "INTERNAL_ERROR");
@@ -96,7 +100,11 @@ export default function PlayerPage() {
   }, [loadPlayer, status]);
 
   if (status === "loading" || loading) {
-    return <div className="flex min-h-screen items-center justify-center">Loading player...</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted">
+        Loading player...
+      </div>
+    );
   }
 
   if (status === "unauthenticated" || errorCode === "UNAUTHORIZED") {
@@ -104,7 +112,9 @@ export default function PlayerPage() {
       <div className="flex min-h-screen items-center justify-center text-center">
         <div>
           <h1 className="mb-4 text-2xl font-bold">Sign in to view player history</h1>
-          <Link href="/auth/signin" className="text-orange-600 hover:text-orange-500">Sign in</Link>
+          <Link href="/auth/signin" className="ui-button ui-button-primary">
+            Sign in
+          </Link>
         </div>
       </div>
     );
@@ -115,11 +125,13 @@ export default function PlayerPage() {
       <div className="min-h-screen w-full font-sans">
         <Navigation />
         <main className="mx-auto max-w-4xl px-4 py-12 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Player not found</h1>
-          <p className="mb-4 text-gray-600 dark:text-gray-400">
+          <h1 className="mb-3 text-2xl font-bold">Player not found</h1>
+          <p className="mb-4 text-muted">
             We could not find that player in the Failball directory.
           </p>
-          <Link href="/dashboard" className="text-orange-600 hover:text-orange-500">Return to Dashboard</Link>
+          <Link href="/dashboard" className="font-semibold text-link hover:underline">
+            Return to Dashboard
+          </Link>
         </main>
       </div>
     );
@@ -130,9 +142,15 @@ export default function PlayerPage() {
       <div className="min-h-screen w-full font-sans">
         <Navigation />
         <main className="mx-auto max-w-4xl px-4 py-12 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Unable to load player</h1>
-          <p className="mb-4 text-gray-600 dark:text-gray-400">{error || "Player history could not be loaded."}</p>
-          <button onClick={() => void loadPlayer()} className="rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700">
+          <h1 className="mb-3 text-2xl font-bold">Unable to load player</h1>
+          <p className="mb-4 text-muted">
+            {error || "Player history could not be loaded."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadPlayer()}
+            className="ui-button ui-button-primary"
+          >
             Try again
           </button>
         </main>
@@ -143,81 +161,102 @@ export default function PlayerPage() {
   const currentSeason = data.seasons[0];
 
   return (
-    <div className="min-h-screen w-full font-sans">
+    <div className="research-page min-h-screen w-full font-sans">
       <Navigation />
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <Link href="/dashboard" className="mb-3 inline-block text-sm text-orange-600 hover:text-orange-500">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+        <Link
+          href="/dashboard"
+          className="mb-4 inline-block text-sm font-semibold text-link hover:underline"
+        >
           &larr; Back to Dashboard
         </Link>
-        <section className="mb-8 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+
+        <section className="ui-card research-section mb-6 border-t-4 border-t-primary">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold">{data.player.fullName}</h1>
-              <p className="mt-2 text-gray-600 dark:text-gray-400">
-                {data.player.position} &bull; {data.player.nflTeam || "Free Agent"}
-              </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="pos-chip">{data.player.position}</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  {data.player.nflTeam || "Free Agent"}
+                </span>
+              </div>
+              <h1 className="mt-2 text-3xl font-bold text-ink">
+                {data.player.fullName}
+              </h1>
             </div>
-            <span className={`rounded px-3 py-1 text-sm font-medium ${
-              data.player.injuryStatus
-                ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
-                : "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
-            }`}>
-              {data.player.injuryStatus || "Healthy"}
-            </span>
+            <div className="pt-1">
+              <InjuryPill status={data.player.injuryStatus} />
+            </div>
           </div>
         </section>
 
         {currentSeason ? (
           <section className="mb-8">
-            <h2 className="mb-4 text-xl font-semibold">Season {currentSeason.season} summary</h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <p className="ui-eyebrow">Current Snapshot</p>
+            <h2 className="mt-0.5 mb-4 text-xl font-bold">
+              Season {currentSeason.season} summary
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <SummaryCard label="Games" value={currentSeason.games} />
               {currentSeason.fields.slice(0, 7).map((field) => (
-                <SummaryCard key={field} label={statLabel(field)} value={statValue(currentSeason.totals[field])} />
+                <SummaryCard
+                  key={field}
+                  label={statLabel(field)}
+                  value={statValue(currentSeason.totals[field])}
+                />
               ))}
             </div>
           </section>
         ) : (
-          <section className="mb-8 rounded-lg bg-white p-6 text-gray-600 shadow-lg dark:bg-gray-800 dark:text-gray-400">
+          <section className="ui-empty mb-8 text-sm">
             No weekly stats are available for this player yet.
           </section>
         )}
 
-        <div className="space-y-8">
+        <div className="space-y-6">
           {data.seasons.map((season) => (
-            <section key={season.season} className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+            <section key={season.season} className="ui-card research-section min-w-0">
               <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <h2 className="text-xl font-semibold">Season {season.season}</h2>
-                  <p className="text-sm text-gray-500">{season.games} game{season.games === 1 ? "" : "s"}</p>
+                  <p className="ui-eyebrow">Game Log</p>
+                  <h2 className="mt-0.5 text-xl font-bold">Season {season.season}</h2>
+                  <p className="score text-xs text-muted">
+                    {season.games} game{season.games === 1 ? "" : "s"}
+                  </p>
                 </div>
-                <span className="text-xs text-gray-500">Unofficial weeks are marked live</span>
+                <span className="text-xs text-muted">
+                  Unofficial weeks are marked live
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-max text-sm">
                   <thead>
-                    <tr className="border-b dark:border-gray-700">
-                      <th className="px-2 py-3 text-left">Week</th>
-                      <th className="px-2 py-3 text-left">Team</th>
+                    <tr>
+                      <th className="px-2.5 py-2.5 text-left">Week</th>
+                      <th className="px-2.5 py-2.5 text-left">Team</th>
                       {season.fields.map((field) => (
-                        <th key={field} className="px-2 py-3 text-right">{statLabel(field)}</th>
+                        <th key={field} className="px-2.5 py-2.5 text-right">
+                          {statLabel(field)}
+                        </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {season.weeks.map((week) => (
-                      <tr key={week.week} className="border-b dark:border-gray-700">
-                        <td className="px-2 py-3 font-medium">
+                      <tr key={week.week}>
+                        <td className="score px-2.5 py-2.5 font-semibold">
                           {week.week}
                           {!week.isFinal && (
-                            <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                            <span className="weekly-cue ml-2" data-tone="provisional">
                               Live
                             </span>
                           )}
                         </td>
-                        <td className="px-2 py-3">{week.nflTeam || "—"}</td>
+                        <td className="px-2.5 py-2.5 text-muted">
+                          {week.nflTeam || "—"}
+                        </td>
                         {season.fields.map((field) => (
-                          <td key={field} className="px-2 py-3 text-right">
+                          <td key={field} className="score px-2.5 py-2.5 text-right">
                             {statValue(week[field])}
                           </td>
                         ))}
@@ -225,16 +264,24 @@ export default function PlayerPage() {
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t font-semibold dark:border-gray-600">
-                      <td className="px-2 py-3" colSpan={2}>Totals</td>
+                    <tr className="border-t border-line bg-[var(--surface-chalk)] font-bold">
+                      <td className="px-2.5 py-2.5" colSpan={2}>
+                        Totals
+                      </td>
                       {season.fields.map((field) => (
-                        <td key={field} className="px-2 py-3 text-right">{statValue(season.totals[field])}</td>
+                        <td key={field} className="score px-2.5 py-2.5 text-right">
+                          {statValue(season.totals[field])}
+                        </td>
                       ))}
                     </tr>
-                    <tr className="text-gray-500 dark:text-gray-400">
-                      <td className="px-2 py-3" colSpan={2}>Average</td>
+                    <tr className="text-muted">
+                      <td className="px-2.5 py-2.5" colSpan={2}>
+                        Average
+                      </td>
                       {season.fields.map((field) => (
-                        <td key={field} className="px-2 py-3 text-right">{statValue(season.averages[field])}</td>
+                        <td key={field} className="score px-2.5 py-2.5 text-right">
+                          {statValue(season.averages[field])}
+                        </td>
                       ))}
                     </tr>
                   </tfoot>
@@ -250,9 +297,9 @@ export default function PlayerPage() {
 
 function SummaryCard({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-      <p className="text-xs uppercase tracking-wide text-gray-500">{label}</p>
-      <p className="mt-1 text-2xl font-bold">{value}</p>
+    <div className="ui-card p-4">
+      <p className="ui-eyebrow">{label}</p>
+      <p className="score mt-1.5 text-2xl font-bold text-ink">{value}</p>
     </div>
   );
 }

@@ -37,7 +37,9 @@ async function loadRoster(leagueId: string, teamId: string) {
   const response = await fetch(`/api/leagues/${leagueId}/teams/${teamId}/roster`);
   const payload = await response.json();
   if (!response.ok) {
-    throw new Error(`${payload.error || "Unable to load roster"} (${payload.code || "INTERNAL_ERROR"})`);
+    throw new Error(
+      `${payload.error || "Unable to load roster"} (${payload.code || "INTERNAL_ERROR"})`,
+    );
   }
   return payload.roster.slots as RosterSlot[];
 }
@@ -175,58 +177,110 @@ export default function NewTradePage() {
     setter: (ids: string[]) => void,
   ) => setter(Array.from(event.target.selectedOptions, (option) => option.value));
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted">
+        Loading...
+      </div>
+    );
+  }
+
+  const proposingTeam = teams.find((team) => team.id === proposingTeamId);
+  const receivingTeam = teams.find((team) => team.id === receivingTeamId);
+  const selectedSend = sendRoster.filter((slot) => sendIds.includes(slot.externalPlayerId));
+  const selectedReceive = receiveRoster.filter((slot) =>
+    receiveIds.includes(slot.externalPlayerId),
+  );
+  const proposerNetDelta = selectedReceive.length - selectedSend.length;
+  const receiverNetDelta = selectedSend.length - selectedReceive.length;
 
   return (
-    <div className="min-h-screen font-sans">
-      <main className="container mx-auto max-w-4xl px-4 py-8">
-        <Link href={`/leagues/${params.id}/trades`} className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500">&larr; Back to trades</Link>
-        <h1 className="text-3xl font-bold">{counterTradeId ? "Counter a trade" : "Propose a trade"}</h1>
-        <p className="mt-1 text-gray-600 dark:text-gray-400">
-          {counterTradeId
-            ? "Build a new offer using the rosters below."
-            : "Select one or more players on each side."}
-        </p>
-        {error && <div className="mt-5 rounded-md bg-red-100 px-4 py-3 text-sm text-red-700 dark:bg-red-900/40 dark:text-red-200">{error}</div>}
-        <form onSubmit={submit} className="mt-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
+    <div className="research-page min-h-screen font-sans">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:py-8">
+        <header className="gameday-heading">
+          <div>
+            <Link
+              href={`/leagues/${params.id}/trades`}
+              className="text-sm font-semibold text-link hover:underline"
+            >
+              &larr; Back to trades
+            </Link>
+            <p className="ui-eyebrow mt-3">Trade Builder</p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">
+              {counterTradeId ? "Counter a trade" : "Propose a trade"}
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              {counterTradeId
+                ? "Build a new offer using the rosters below."
+                : "Select one or more players on each side."}
+            </p>
+          </div>
+        </header>
+
+        {error && (
+          <div role="alert" className="research-callout-danger mb-5">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={submit} className="ui-card research-section space-y-5">
           {role === "COMMISSIONER" && (
-            <label className="mb-4 block text-sm font-medium">
+            <label className="block text-sm font-medium text-ink">
               Proposing team
-              <select value={proposingTeamId} onChange={(event) => {
-                setProposingTeamId(event.target.value);
-                setReceivingTeamId("");
-                setReceiveRoster([]);
-                setReceiveIds([]);
-              }} disabled={!!counterTradeId} className="mt-1 block w-full rounded-md border px-3 py-2 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700">
+              <select
+                value={proposingTeamId}
+                onChange={(event) => {
+                  setProposingTeamId(event.target.value);
+                  setReceivingTeamId("");
+                  setReceiveRoster([]);
+                  setReceiveIds([]);
+                }}
+                disabled={!!counterTradeId}
+                className="ui-input mt-1 block disabled:opacity-60"
+              >
                 <option value="">Choose a team</option>
-                {teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
               </select>
             </label>
           )}
+
           {counterTradeId && counterTrade && (
-            <div className="mb-5 rounded-md bg-orange-50 p-4 text-sm dark:bg-orange-900/20">
-              <p className="font-semibold">Countering {counterTrade.proposingTeam.name}</p>
-              <p className="mt-1 text-gray-600 dark:text-gray-300">
-                Your counter offer sends players from {counterTrade.receivingTeam.name} and receives players from {counterTrade.proposingTeam.name}.
+            <div className="research-callout text-sm">
+              <p className="font-bold">Countering {counterTrade.proposingTeam.name}</p>
+              <p className="mt-1 text-muted">
+                Your counter offer sends players from {counterTrade.receivingTeam.name} and
+                receives players from {counterTrade.proposingTeam.name}.
               </p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 {[counterTrade.proposingTeamId, counterTrade.receivingTeamId].map((teamId) => {
-                  const team = teamId === counterTrade.proposingTeamId
-                    ? counterTrade.proposingTeam
-                    : counterTrade.receivingTeam;
-                  const players = counterTrade.players.filter((player) => player.teamId === teamId);
+                  const team =
+                    teamId === counterTrade.proposingTeamId
+                      ? counterTrade.proposingTeam
+                      : counterTrade.receivingTeam;
+                  const players = counterTrade.players.filter(
+                    (player) => player.teamId === teamId,
+                  );
                   return (
-                    <div key={teamId}>
-                      <p className="font-medium">{team.name} offered:</p>
-                      <p className="mt-1">
-                        {players.length === 0 ? "No players" : players.map((player, index) => (
-                          <span key={player.externalPlayerId}>
-                            {index > 0 && ", "}
-                            <Link href={`/players/${player.externalPlayerId}`} className="hover:text-orange-600">
-                              {player.playerName}
-                            </Link>
-                          </span>
-                        ))}
+                    <div key={teamId} className="research-stat-tile bg-surface">
+                      <p className="ui-eyebrow">{team.name} offered</p>
+                      <p className="mt-1 font-medium">
+                        {players.length === 0
+                          ? "No players"
+                          : players.map((player, index) => (
+                              <span key={player.externalPlayerId}>
+                                {index > 0 && ", "}
+                                <Link
+                                  href={`/players/${player.externalPlayerId}`}
+                                  className="hover:text-link hover:underline"
+                                >
+                                  {player.playerName}
+                                </Link>
+                              </span>
+                            ))}
                       </p>
                     </div>
                   );
@@ -234,48 +288,179 @@ export default function NewTradePage() {
               </div>
             </div>
           )}
-          {!counterTradeId && role !== "COMMISSIONER" && proposingTeamId && (
-            <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-              Sending from {teams.find((team) => team.id === proposingTeamId)?.name}
-            </p>
+
+          {!counterTradeId && role !== "COMMISSIONER" && proposingTeam && (
+            <div className="policy-chip">Sending from {proposingTeam.name}</div>
           )}
+
           {counterTradeId ? (
-            <p className="block text-sm font-medium">
-              Receiving team
-              <span className="mt-1 block rounded-md border px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
-                {teams.find((team) => team.id === receivingTeamId)?.name || "Loading..."}
+            <div className="text-sm font-medium">
+              <span className="block">Receiving team</span>
+              <span className="mt-1 block rounded border border-line bg-[var(--surface-chalk)] px-3 py-2.5 font-semibold">
+                {receivingTeam?.name || "Loading..."}
               </span>
-            </p>
+            </div>
           ) : (
-            <label className="block text-sm font-medium">
+            <label className="block text-sm font-medium text-ink">
               Receiving team
-              <select value={receivingTeamId} onChange={(event) => setReceivingTeamId(event.target.value)} required className="mt-1 block w-full rounded-md border px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
+              <select
+                value={receivingTeamId}
+                onChange={(event) => setReceivingTeamId(event.target.value)}
+                required
+                className="ui-input mt-1 block"
+              >
                 <option value="">Choose the other team</option>
-                {teams.filter((team) => team.id !== proposingTeamId && (team.user.id !== userId || role === "COMMISSIONER")).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                {teams
+                  .filter(
+                    (team) =>
+                      team.id !== proposingTeamId &&
+                      (team.user.id !== userId || role === "COMMISSIONER"),
+                  )
+                  .map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
               </select>
             </label>
           )}
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <label className="block text-sm font-medium">
+
+          <div className="grid gap-5 md:grid-cols-2">
+            <label className="block text-sm font-medium text-ink">
               {counterTradeId ? "Players you send in the counter" : "Players you send"}
-              <select multiple value={sendIds} onChange={(event) => updateSelection(event, setSendIds)} className="mt-1 h-64 w-full rounded-md border px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
-                {sendRoster.map((slot) => <option key={slot.externalPlayerId} value={slot.externalPlayerId}>{slot.player?.fullName || slot.externalPlayerId} ({slot.position})</option>)}
+              <select
+                multiple
+                value={sendIds}
+                onChange={(event) => updateSelection(event, setSendIds)}
+                className="mt-1.5 h-64 w-full rounded border border-[var(--border-control)] bg-surface p-2 text-sm"
+              >
+                {sendRoster.map((slot) => (
+                  <option
+                    key={slot.externalPlayerId}
+                    value={slot.externalPlayerId}
+                    className="rounded px-2 py-1"
+                  >
+                    {slot.player?.fullName || slot.externalPlayerId} ({slot.position})
+                  </option>
+                ))}
               </select>
+              <span className="mt-1 block text-xs text-muted">
+                Hold Cmd/Ctrl to pick multiple players.
+              </span>
             </label>
-            <label className="block text-sm font-medium">
+
+            <label className="block text-sm font-medium text-ink">
               {counterTradeId ? "Players you receive in the counter" : "Players you receive"}
-              <select multiple value={receiveIds} onChange={(event) => updateSelection(event, setReceiveIds)} className="mt-1 h-64 w-full rounded-md border px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
-                {receiveRoster.map((slot) => <option key={slot.externalPlayerId} value={slot.externalPlayerId}>{slot.player?.fullName || slot.externalPlayerId} ({slot.position})</option>)}
+              <select
+                multiple
+                value={receiveIds}
+                onChange={(event) => updateSelection(event, setReceiveIds)}
+                className="mt-1.5 h-64 w-full rounded border border-[var(--border-control)] bg-surface p-2 text-sm"
+              >
+                {receiveRoster.map((slot) => (
+                  <option
+                    key={slot.externalPlayerId}
+                    value={slot.externalPlayerId}
+                    className="rounded px-2 py-1"
+                  >
+                    {slot.player?.fullName || slot.externalPlayerId} ({slot.position})
+                  </option>
+                ))}
               </select>
+              <span className="mt-1 block text-xs text-muted">
+                Hold Cmd/Ctrl to pick multiple players.
+              </span>
             </label>
           </div>
-          <label className="mt-5 block text-sm font-medium">
+
+          {/* Proposal summary & roster impact */}
+          {(selectedSend.length > 0 || selectedReceive.length > 0) && (
+            <section
+              aria-label="Roster impact summary"
+              className="rounded-lg border border-line bg-[var(--surface-chalk)] p-4"
+            >
+              <p className="ui-eyebrow">Proposal &amp; Roster Impact</p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <div className="trade-side bg-surface" data-direction="send">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase text-muted">
+                      {proposingTeam?.name ?? "Sending team"}
+                    </span>
+                    <span className="score policy-chip">
+                      Roster {proposerNetDelta > 0 ? `+${proposerNetDelta}` : proposerNetDelta}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted">
+                    Sends {selectedSend.length} · Receives {selectedReceive.length}
+                  </p>
+                  {selectedSend.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {selectedSend.map((slot) => (
+                        <li key={slot.externalPlayerId} className="font-medium text-ink">
+                          − {slot.player?.fullName || slot.externalPlayerId}{" "}
+                          <span className="pos-chip ml-1">{slot.position}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="trade-side bg-surface" data-direction="receive">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase text-muted">
+                      {receivingTeam?.name ?? "Receiving team"}
+                    </span>
+                    <span className="score policy-chip">
+                      Roster {receiverNetDelta > 0 ? `+${receiverNetDelta}` : receiverNetDelta}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted">
+                    Sends {selectedReceive.length} · Receives {selectedSend.length}
+                  </p>
+                  {selectedReceive.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {selectedReceive.map((slot) => (
+                        <li key={slot.externalPlayerId} className="font-medium text-ink">
+                          − {slot.player?.fullName || slot.externalPlayerId}{" "}
+                          <span className="pos-chip ml-1">{slot.position}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          <label className="block text-sm font-medium text-ink">
             Notes (optional)
-            <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} className="mt-1 block w-full rounded-md border px-3 py-2 dark:border-gray-600 dark:bg-gray-700" />
+            <textarea
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              rows={3}
+              className="mt-1 block w-full rounded border border-[var(--border-control)] bg-surface px-3 py-2 text-sm"
+            />
           </label>
-          <button type="submit" disabled={saving || !proposingTeamId || !receivingTeamId} className="mt-5 rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50">
-            {saving ? "Submitting..." : counterTradeId ? "Submit counter offer" : "Submit trade proposal"}
-          </button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={saving || !proposingTeamId || !receivingTeamId}
+              className="ui-button ui-button-primary"
+            >
+              {saving
+                ? "Submitting..."
+                : counterTradeId
+                  ? "Submit counter offer"
+                  : "Submit trade proposal"}
+            </button>
+            <Link
+              href={`/leagues/${params.id}/trades`}
+              className="ui-button ui-button-secondary"
+            >
+              Cancel
+            </Link>
+          </div>
         </form>
       </main>
     </div>

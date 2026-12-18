@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { formatWaiverClear, waiverAvailabilityLabel, type WaiverAvailability } from "@/lib/waivers/display";
+import {
+  formatWaiverClear,
+  waiverAvailabilityLabel,
+  type WaiverAvailability,
+} from "@/lib/waivers/display";
 import WatchlistButton from "@/components/players/WatchlistButton";
 import WatchlistCompareDrawer from "@/components/players/WatchlistCompareDrawer";
 import {
@@ -11,6 +15,7 @@ import {
   KickoffByeBadge,
   ProjectionBadge,
 } from "@/components/players/WeeklyCues";
+import type { BadgeTone } from "@/components/ui";
 import { useWatchlist } from "@/lib/watchlist/useWatchlist";
 import type {
   WeeklyPlayerCue,
@@ -75,11 +80,11 @@ interface RosterSlot {
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "ST", "DEF"];
 
-const STATUS_STYLES: Record<Claim["status"], string> = {
-  PENDING: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200",
-  APPROVED: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
-  FAILED: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
-  CANCELLED: "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400",
+const STATUS_TONE: Record<Claim["status"], BadgeTone> = {
+  PENDING: "provisional",
+  APPROVED: "final",
+  FAILED: "stale",
+  CANCELLED: "scheduled",
 };
 
 export default function WaiversPage() {
@@ -255,19 +260,21 @@ export default function WaiversPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">Loading...</div>
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted">
+        Loading...
+      </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="font-sans min-h-screen w-full">
-        <main className="container mx-auto max-w-3xl px-4 py-12 text-center">
-          <h1 className="mb-4 text-2xl font-bold">Unable to Load Waivers</h1>
-          <p className="mb-4 text-gray-600 dark:text-gray-400">{error}</p>
+      <div className="min-h-screen w-full font-sans">
+        <main className="mx-auto max-w-3xl px-4 py-12 text-center">
+          <h1 className="mb-3 text-2xl font-bold">Unable to Load Waivers</h1>
+          <p className="mb-4 text-muted">{error}</p>
           <Link
             href={`/leagues/${leagueId}/overview`}
-            className="text-orange-600 hover:text-orange-500"
+            className="font-semibold text-link hover:underline"
           >
             Return to league
           </Link>
@@ -283,110 +290,142 @@ export default function WaiversPage() {
     (claim) => claim.teamId !== data.team?.id,
   );
   const nextPriority = Math.max(0, ...myPending.map((claim) => claim.priority)) + 1;
+  const selectedDropSlot = roster.find((slot) => slot.externalPlayerId === dropId);
+  const numericBid = Number(bid) || 0;
 
   return (
-    <div className="font-sans min-h-screen w-full">
-      <main className="container mx-auto max-w-5xl px-4 py-8">
-        <Link
-          href={`/leagues/${leagueId}/overview`}
-          className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500"
-        >
-          &larr; Back to league
-        </Link>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="research-page min-h-screen w-full font-sans">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+        <header className="gameday-heading">
           <div>
-            <h1 className="text-3xl font-bold">Waiver Wire</h1>
-            <p className="text-gray-600 dark:text-gray-400">
-              Week {data.week} &bull; {data.waiverType.replace("_", " ")} waivers
+            <Link
+              href={`/leagues/${leagueId}/overview`}
+              className="text-sm font-semibold text-link hover:underline"
+            >
+              &larr; Back to league
+            </Link>
+            <p className="ui-eyebrow mt-3">
+              Week {data.week} · {data.waiverType.replace("_", " ")} Waivers
             </p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Next scheduled clear: {formatWaiverClear(data.nextClear, data.timeZone)}
-            </p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">Waiver Wire</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="policy-chip">
+                Next scheduled clear: {formatWaiverClear(data.nextClear, data.timeZone)}
+              </span>
+            </div>
           </div>
+
           {data.team && (
-            <div className="text-sm text-gray-600 dark:text-gray-400">
-              <p className="font-medium text-gray-900 dark:text-gray-100">
-                {data.team.name}
-              </p>
+            <div className="research-stat-tile min-w-44">
+              <p className="ui-eyebrow">{data.team.name}</p>
               {data.waiverType === "FAAB" ? (
-                <p>FAAB remaining: ${data.team.faabBudget.toFixed(2)}</p>
+                <p className="score mt-1 text-lg font-bold text-link">
+                  FAAB remaining: ${data.team.faabBudget.toFixed(2)}
+                </p>
               ) : (
-                <p>Waiver priority: #{data.team.waiverPriority}</p>
+                <p className="score mt-1 text-lg font-bold text-ink">
+                  Waiver priority: #{data.team.waiverPriority}
+                </p>
               )}
             </div>
           )}
-        </div>
+        </header>
 
-        {(actionError || message) && (
-          <div
-            className={`mb-4 rounded-md px-3 py-2 text-sm ${
-              actionError
-                ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200"
-                : "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-200"
-            }`}
-          >
-            {actionError || message}
+        {actionError && (
+          <div role="alert" className="research-callout-danger mb-5">
+            {actionError}
+          </div>
+        )}
+        {!actionError && message && (
+          <div role="status" className="research-callout-success mb-5">
+            {message}
           </div>
         )}
 
         {data.role === "COMMISSIONER" && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 shadow-lg dark:bg-gray-800">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Only claims whose deadline has passed can be processed.
-            </p>
+          <div className="ui-card mb-6 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-primary p-4">
+            <div>
+              <p className="ui-eyebrow">Commissioner Action</p>
+              <p className="mt-0.5 text-sm text-muted">
+                Only claims whose deadline has passed can be processed.
+              </p>
+            </div>
             <button
+              type="button"
               onClick={() => void processWaiversNow()}
               disabled={busy}
-              className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+              className="ui-button ui-button-primary"
             >
               {busy ? "Working..." : "Process eligible waivers"}
             </button>
           </div>
         )}
 
-        <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <h2 className="mb-2 text-xl font-semibold">Claim ordering</h2>
-          <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+        <section className="ui-card research-section mb-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="ui-eyebrow">Claim Policy</p>
+              <h2 className="mt-0.5 text-xl font-bold">Claim ordering</h2>
+            </div>
+            <span className="ui-badge" data-tone="scheduled">
+              {data.waiverType.replace("_", " ")}
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-muted">
             {data.waiverType === "FAAB"
               ? "Highest FAAB bid wins. Ties go to the team with higher waiver priority."
               : "Teams with higher waiver priority (lower number) go first."}
             {" Then lower claim order comes first, followed by earlier submission."}
           </p>
-          <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {data.priorityOrder.map((team) => (
-              <li key={team.id}>#{team.waiverPriority} {team.name}</li>
-            ))}
+          <ol className="mt-3 flex flex-wrap gap-2 text-xs">
+            {data.priorityOrder.map((team) => {
+              const isOwn = team.id === data.team?.id;
+              return (
+                <li
+                  key={team.id}
+                  className={`policy-chip ${
+                    isOwn ? "border-link bg-[var(--status-provisional-surface)] font-bold text-ink" : ""
+                  }`}
+                >
+                  <span className="score text-link">#{team.waiverPriority}</span>
+                  <span>{team.name}</span>
+                </li>
+              );
+            })}
           </ol>
         </section>
 
-        <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold">Submit a Claim</h2>
+        <section className="ui-card research-section mb-6">
+          <div className="research-section-head">
+            <div>
+              <p className="ui-eyebrow">Eligible Pool</p>
+              <h2 className="mt-0.5 text-xl font-bold">Submit a Claim</h2>
+            </div>
             <button
               type="button"
               onClick={() => setCompareOpen(true)}
-              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
+              className="ui-button ui-button-secondary"
             >
               Compare Watchlist ({watchlist.entries.length})
             </button>
           </div>
+
           {!data.team ? (
-            <p className="text-gray-600 dark:text-gray-400">
-              You do not have a team in this league.
-            </p>
+            <div className="ui-empty text-sm">You do not have a team in this league.</div>
           ) : (
             <>
-              <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
+              <div className="research-toolbar">
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search players on waivers"
-                  className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                  className="ui-input"
                 />
                 <select
+                  aria-label="Filter by position"
                   value={position}
                   onChange={(event) => setPosition(event.target.value)}
-                  className="rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                  className="ui-input"
                 >
                   <option value="">All positions</option>
                   {POSITIONS.map((value) => (
@@ -398,85 +437,125 @@ export default function WaiversPage() {
                 <button
                   type="button"
                   aria-pressed={watchlistOnly}
+                  data-active={watchlistOnly}
                   onClick={() => setWatchlistOnly((current) => !current)}
-                  className={`rounded-md border px-3 py-2 text-sm font-medium ${
-                    watchlistOnly
-                      ? "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200"
-                      : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
-                  }`}
+                  className="research-pill research-pill-watch min-h-11 px-3.5 text-sm"
                 >
                   {watchlistOnly ? "★ Watchlist only" : "☆ Watchlist"}
                 </button>
               </div>
 
-              <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+              <p className="score mt-3 text-xs font-semibold text-muted">
                 {searching ? "Searching..." : `${players.length} players shown`}
               </p>
-              <ul className="mt-2 max-h-80 divide-y overflow-y-auto dark:divide-gray-700">
-                {players.map((player) => (
-                  <li
-                    key={player.externalPlayerId}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">
+
+              <ul className="research-list mt-2 max-h-96 overflow-y-auto pr-0.5">
+                {players.map((player) => {
+                  const isSelected =
+                    selected?.externalPlayerId === player.externalPlayerId;
+                  return (
+                    <li
+                      key={player.externalPlayerId}
+                      className="research-row"
+                      data-selected={isSelected}
+                    >
+                      <div className="research-row-main">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="pos-chip">{player.position}</span>
                           <Link
                             href={`/players/${player.externalPlayerId}`}
-                            className="hover:text-orange-600"
+                            className="research-row-name"
                           >
                             {player.fullName}
                           </Link>
-                        </p>
-                        <InjuryPill status={player.injuryStatus} />
-                        <KickoffByeBadge cue={player.cue} />
+                          <span className="text-xs font-semibold text-muted">
+                            {player.nflTeam || "FA"}
+                          </span>
+                          <InjuryPill status={player.injuryStatus} />
+                          <KickoffByeBadge cue={player.cue} />
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <ProjectionBadge projection={player.projection} />
+                          <span className="policy-chip">
+                            {waiverAvailabilityLabel(player.eligibility, data.timeZone)}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {player.position} &bull; {player.nflTeam || "FA"}
-                      </p>
-                      <div className="mt-1">
-                        <ProjectionBadge projection={player.projection} />
+                      <div className="research-row-actions">
+                        <WatchlistButton
+                          watched={watchlist.isWatched(player.externalPlayerId)}
+                          busy={watchlist.busyId === player.externalPlayerId}
+                          playerName={player.fullName}
+                          onToggle={() => {
+                            void watchlist.toggleWatchlist(player.externalPlayerId);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelected(player);
+                            setActionError("");
+                            setMessage("");
+                          }}
+                          className={`ui-button min-h-9 px-3.5 py-1.5 text-xs ${
+                            isSelected ? "ui-button-secondary border-link" : "ui-button-primary"
+                          }`}
+                        >
+                          {isSelected ? "Selected" : "Select"}
+                        </button>
                       </div>
-                      <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
-                        {waiverAvailabilityLabel(player.eligibility, data.timeZone)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <WatchlistButton
-                        watched={watchlist.isWatched(player.externalPlayerId)}
-                        busy={watchlist.busyId === player.externalPlayerId}
-                        playerName={player.fullName}
-                        onToggle={() => {
-                          void watchlist.toggleWatchlist(player.externalPlayerId);
-                        }}
-                      />
-                      <button
-                        onClick={() => {
-                          setSelected(player);
-                          setActionError("");
-                          setMessage("");
-                        }}
-                        className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                          selected?.externalPlayerId === player.externalPlayerId
-                            ? "bg-orange-700 text-white"
-                            : "bg-orange-600 text-white hover:bg-orange-700"
-                        }`}
-                      >
-                        {selected?.externalPlayerId === player.externalPlayerId
-                          ? "Selected"
-                          : "Select"}
-                      </button>
-                    </div>
+                    </li>
+                  );
+                })}
+                {players.length === 0 && !searching && (
+                  <li className="ui-empty text-sm">
+                    No players on waivers match the current filter.
                   </li>
-                ))}
+                )}
               </ul>
 
               {selected && (
-                <div className="mt-4 rounded-md border border-orange-300 bg-orange-50 p-4 dark:border-orange-700 dark:bg-orange-900/20">
-                  <p className="font-medium">Claim {selected.fullName}</p>
-                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                <div className="research-callout mt-4 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="ui-eyebrow">Claim Summary</p>
+                      <p className="mt-0.5 text-lg font-bold text-ink">
+                        Claim {selected.fullName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {waiverAvailabilityLabel(selected.eligibility, data.timeZone)}
+                      </p>
+                    </div>
+                    <span className="pos-chip">{selected.position}</span>
+                  </div>
+
+                  {/* Roster impact preview */}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="research-stat-tile bg-surface">
+                      <p className="ui-eyebrow">Incoming</p>
+                      <p className="mt-1 text-sm font-bold text-turf">
+                        + {selected.fullName} ({selected.position} · {selected.nflTeam || "FA"})
+                      </p>
+                    </div>
+                    <div className="research-stat-tile bg-surface">
+                      <p className="ui-eyebrow">Roster Impact</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {selectedDropSlot
+                          ? `− Dropping ${selectedDropSlot.player?.fullName ?? selectedDropSlot.externalPlayerId} (net 0)`
+                          : "No drop selected (+1 roster spot)"}
+                      </p>
+                      {data.waiverType === "FAAB" && (
+                        <p className="score mt-0.5 text-xs text-muted">
+                          Remaining FAAB if won: $
+                          {Math.max(0, data.team.faabBudget - numericBid).toFixed(2)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-3">
                     {data.waiverType === "FAAB" ? (
-                      <label className="text-sm">
+                      <label className="text-sm font-medium">
                         FAAB bid
                         <input
                           type="number"
@@ -485,28 +564,28 @@ export default function WaiversPage() {
                           step="0.5"
                           value={bid}
                           onChange={(event) => setBid(event.target.value)}
-                          className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                          className="ui-input score mt-1"
                         />
                       </label>
                     ) : null}
-                      <label className="text-sm">
-                        Claim order (lower runs first)
-                        <input
-                          type="number"
-                          min={1}
-                          step="1"
-                          value={claimPriority}
-                          onChange={(event) => setClaimPriority(event.target.value)}
-                          placeholder={String(nextPriority)}
-                          className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
-                        />
-                      </label>
-                    <label className="text-sm md:col-span-2">
+                    <label className="text-sm font-medium">
+                      Claim order (lower runs first)
+                      <input
+                        type="number"
+                        min={1}
+                        step="1"
+                        value={claimPriority}
+                        onChange={(event) => setClaimPriority(event.target.value)}
+                        placeholder={String(nextPriority)}
+                        className="ui-input score mt-1"
+                      />
+                    </label>
+                    <label className="text-sm font-medium md:col-span-2">
                       Drop player (optional)
                       <select
                         value={dropId}
                         onChange={(event) => setDropId(event.target.value)}
-                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                        className="ui-input mt-1"
                       >
                         <option value="">No drop</option>
                         {roster.map((slot) => (
@@ -520,17 +599,20 @@ export default function WaiversPage() {
                       </select>
                     </label>
                   </div>
-                  <div className="mt-3 flex gap-2">
+
+                  <div className="flex flex-wrap gap-2">
                     <button
+                      type="button"
                       onClick={() => void submitClaim()}
                       disabled={busy}
-                      className="rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+                      className="ui-button ui-button-primary"
                     >
                       {busy ? "Submitting..." : "Submit claim"}
                     </button>
                     <button
+                      type="button"
                       onClick={() => setSelected(null)}
-                      className="rounded-md border border-gray-300 px-4 py-2 dark:border-gray-600"
+                      className="ui-button ui-button-secondary"
                     >
                       Cancel
                     </button>
@@ -541,43 +623,51 @@ export default function WaiversPage() {
           )}
         </section>
 
-        <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <h2 className="mb-4 text-xl font-semibold">Your Pending Claims</h2>
+        <section className="ui-card research-section mb-6">
+          <p className="ui-eyebrow">Active Queue</p>
+          <h2 className="mt-0.5 mb-4 text-xl font-bold">Your Pending Claims</h2>
           {myPending.length === 0 ? (
-            <p className="text-gray-600 dark:text-gray-400">No pending claims.</p>
+            <div className="ui-empty py-6 text-sm">No pending claims.</div>
           ) : (
-            <ul className="divide-y dark:divide-gray-700">
+            <ul className="research-list">
               {myPending.map((claim) => (
-                <li
-                  key={claim.id}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">
-                      {claim.player?.fullName ?? claim.externalPlayerId}
-                    </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                <li key={claim.id} className="research-row">
+                  <div className="research-row-main">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-ink">
+                        {claim.player?.fullName ?? claim.externalPlayerId}
+                      </p>
+                      <span className="ui-badge" data-tone="provisional">
+                        PENDING
+                      </span>
+                    </div>
+                    <p className="score mt-1 text-xs text-muted">
                       Week {claim.week} &bull;{" "}
                       {data.waiverType === "FAAB"
                         ? `Bid $${(claim.faabBid ?? 0).toFixed(2)} · Order #${claim.priority}`
                         : `Order #${claim.priority}`}
                       {claim.dropPlayer
-                        ? ` \u2022 dropping ${claim.dropPlayer.fullName}`
+                        ? ` • dropping ${claim.dropPlayer.fullName}`
                         : ""}
                     </p>
                     {claim.eligibility?.reason && (
-                      <p className="text-sm text-gray-600 dark:text-gray-400">
-                        {waiverAvailabilityLabel(claim.eligibility, data.timeZone)}
+                      <p className="mt-1">
+                        <span className="policy-chip">
+                          {waiverAvailabilityLabel(claim.eligibility, data.timeZone)}
+                        </span>
                       </p>
                     )}
                   </div>
-                  <button
-                    onClick={() => void cancelClaim(claim.id)}
-                    disabled={busy}
-                    className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600"
-                  >
-                    Cancel
-                  </button>
+                  <div className="research-row-actions">
+                    <button
+                      type="button"
+                      onClick={() => void cancelClaim(claim.id)}
+                      disabled={busy}
+                      className="ui-button ui-button-secondary min-h-9 px-3 py-1.5 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -585,56 +675,57 @@ export default function WaiversPage() {
         </section>
 
         {data.role === "COMMISSIONER" && otherPending.length > 0 && (
-          <section className="mb-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-            <h2 className="mb-4 text-xl font-semibold">
+          <section className="ui-card research-section mb-6">
+            <p className="ui-eyebrow">Commissioner View</p>
+            <h2 className="mt-0.5 mb-4 text-xl font-bold">
               League Pending Claims ({otherPending.length})
             </h2>
-            <ul className="divide-y dark:divide-gray-700">
+            <ul className="research-list">
               {otherPending.map((claim) => (
-                <li key={claim.id} className="py-2 text-sm">
-                  <span className="font-medium">{claim.teamName}</span> &rarr;{" "}
-                  {claim.player?.fullName ?? claim.externalPlayerId}
-                  {data.waiverType === "FAAB"
-                    ? ` ($${(claim.faabBid ?? 0).toFixed(2)} · #${claim.priority})`
-                    : ` (#${claim.priority})`}
+                <li key={claim.id} className="research-row text-sm">
+                  <span className="font-semibold">{claim.teamName}</span>
+                  <span className="text-muted">
+                    &rarr; {claim.player?.fullName ?? claim.externalPlayerId}
+                    <span className="score ml-1">
+                      {data.waiverType === "FAAB"
+                        ? `($${(claim.faabBid ?? 0).toFixed(2)} · #${claim.priority})`
+                        : `(#${claim.priority})`}
+                    </span>
+                  </span>
                 </li>
               ))}
             </ul>
           </section>
         )}
 
-        <section className="rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-          <h2 className="mb-4 text-xl font-semibold">Recently Processed</h2>
+        <section className="ui-card research-section">
+          <p className="ui-eyebrow">Audit Log</p>
+          <h2 className="mt-0.5 mb-4 text-xl font-bold">Recently Processed</h2>
           {data.processedClaims.length === 0 ? (
-            <p className="text-gray-600 dark:text-gray-400">
+            <div className="ui-empty py-6 text-sm">
               No claims have been processed yet.
-            </p>
+            </div>
           ) : (
-            <ul className="divide-y dark:divide-gray-700">
+            <ul className="research-list">
               {data.processedClaims.map((claim) => (
-                <li
-                  key={claim.id}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium">
+                <li key={claim.id} className="research-row">
+                  <div className="research-row-main">
+                    <p className="font-bold text-ink">
                       {claim.player?.fullName ?? claim.externalPlayerId}
                     </p>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                    <p className="score mt-0.5 text-xs text-muted">
                       {claim.teamName} &bull; week {claim.week}
                       {claim.faabBid !== null
-                        ? ` \u2022 $${claim.faabBid.toFixed(2)}`
+                        ? ` • $${claim.faabBid.toFixed(2)}`
                         : ""}
                     </p>
                     {claim.status === "FAILED" && (
-                      <p className="text-sm text-red-700 dark:text-red-300">
+                      <p className="mt-1 text-xs font-semibold text-crimson">
                         {claim.failureReason ?? "No reason was recorded for this claim."}
                       </p>
                     )}
                   </div>
-                  <span
-                    className={`rounded px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[claim.status]}`}
-                  >
+                  <span className="ui-badge" data-tone={STATUS_TONE[claim.status]}>
                     {claim.status}
                   </span>
                 </li>
@@ -642,6 +733,7 @@ export default function WaiversPage() {
             </ul>
           )}
         </section>
+
         {compareOpen && (
           <WatchlistCompareDrawer
             entries={watchlist.entries}
