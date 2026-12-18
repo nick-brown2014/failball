@@ -37,7 +37,7 @@ export default function ForgotPassword() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+      <div className="ui-card w-full max-w-md space-y-6 border-t-4 border-t-primary p-5 sm:p-8">
         <div>
           <Link href="/" className="block text-center">
             <h1 className="text-3xl font-bold text-orange-600">Fantasy Failball</h1>
@@ -58,7 +58,7 @@ export default function ForgotPassword() {
             </div>
             <Link
               href="/auth/signin"
-              className="block w-full py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 text-center"
+              className="ui-button ui-button-primary w-full"
             >
               Back to sign in
             </Link>
@@ -84,7 +84,7 @@ export default function ForgotPassword() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-orange-500 focus:border-orange-500 focus:z-10 sm:text-sm dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100"
+                  className="ui-input"
                   placeholder="Email address"
                 />
               </div>
@@ -93,7 +93,7 @@ export default function ForgotPassword() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50"
+                  className="ui-button ui-button-primary w-full"
                 >
                   {loading ? "Sending..." : "Send reset link"}
                 </button>

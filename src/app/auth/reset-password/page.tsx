@@ -61,7 +61,7 @@ function ResetPasswordForm() {
         </div>
         <Link
           href="/auth/forgot-password"
-          className="block w-full py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 text-center"
+          className="ui-button ui-button-primary w-full"
         >
           Request a new reset link
         </Link>
@@ -78,7 +78,7 @@ function ResetPasswordForm() {
         </div>
         <Link
           href="/auth/signin"
-          className="block w-full py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 text-center"
+          className="ui-button ui-button-primary w-full"
         >
           Sign in
         </Link>
@@ -95,7 +95,7 @@ function ResetPasswordForm() {
       )}
 
       <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-        <div className="rounded-md shadow-sm -space-y-px">
+        <div className="space-y-3">
           <div>
             <label htmlFor="password" className="sr-only">
               New password
@@ -108,7 +108,7 @@ function ResetPasswordForm() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-orange-500 focus:border-orange-500 focus:z-10 sm:text-sm dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100"
+              className="ui-input"
               placeholder="New password"
               minLength={8}
             />
@@ -125,7 +125,7 @@ function ResetPasswordForm() {
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-orange-500 focus:border-orange-500 focus:z-10 sm:text-sm dark:bg-gray-800 dark:border-gray-600 dark:text-gray-100"
+              className="ui-input"
               placeholder="Confirm new password"
               minLength={8}
             />
@@ -136,7 +136,7 @@ function ResetPasswordForm() {
           <button
             type="submit"
             disabled={loading}
-            className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 disabled:opacity-50"
+            className="ui-button ui-button-primary w-full"
           >
             {loading ? "Resetting..." : "Reset password"}
           </button>
@@ -166,7 +166,7 @@ function LoadingFallback() {
 export default function ResetPassword() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+      <div className="ui-card w-full max-w-md space-y-6 border-t-4 border-t-primary p-5 sm:p-8">
         <div>
           <Link href="/" className="block text-center">
             <h1 className="text-3xl font-bold text-orange-600">Fantasy Failball</h1>

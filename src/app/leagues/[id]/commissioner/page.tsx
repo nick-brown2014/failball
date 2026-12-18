@@ -128,7 +128,7 @@ function RosterSection({
   );
 
   return (
-    <section className="mt-6 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+    <section className="ui-card mt-4 min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]">
       <h2 className="text-xl font-semibold">Force add/drop</h2>
       <label className="mt-3 block text-sm font-medium">
         Team
@@ -160,7 +160,7 @@ function RosterSection({
                     {name} ({slot.position}, {slot.slotType})
                   </span>
                   <button
-                    className="text-red-600 disabled:opacity-50"
+                    className="ui-button ui-button-danger"
                     onClick={() => onDrop(slot.externalPlayerId, name)}
                     disabled={!!busy}
                   >
@@ -184,7 +184,7 @@ function RosterSection({
             <button
               onClick={onSearch}
               disabled={!!busy}
-              className="rounded bg-orange-600 px-3 py-2 text-sm text-white disabled:opacity-50"
+              className="ui-button ui-button-primary"
             >
               Search
             </button>
@@ -239,7 +239,7 @@ function RosterSection({
           <button
             onClick={onSubmit}
             disabled={!selectedPlayer || !!busy}
-            className="mt-3 rounded bg-orange-600 px-3 py-2 text-sm text-white disabled:opacity-50"
+            className="mt-3 ui-button ui-button-primary"
           >
             {selectedDropPlayerId
               ? `Add ${selectedPlayer?.fullName || "selected player"} with drop`
@@ -263,7 +263,7 @@ function TransactionsSection({
   onReverse,
 }: TransactionsSectionProps) {
   return (
-    <section className="mt-6 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+    <section className="ui-card mt-4 min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]">
       <h2 className="text-xl font-semibold">Recent transactions</h2>
       <ul className="mt-3 divide-y dark:divide-gray-700">
         {transactions.map((transaction) => {
@@ -284,7 +284,7 @@ function TransactionsSection({
               </span>
               {reversible && (
                 <button
-                  className="text-red-600 disabled:opacity-50"
+                  className="ui-button ui-button-danger"
                   disabled={!!busy}
                   onClick={() => onReverse(transaction)}
                 >
@@ -322,7 +322,7 @@ function TradesSection({
   );
 
   return (
-    <section className="mt-6 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+    <section className="ui-card mt-4 min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]">
       <h2 className="text-xl font-semibold">Trades</h2>
       <ul className="mt-3 space-y-3">
         {visibleTrades.map((trade) => {
@@ -345,7 +345,7 @@ function TradesSection({
                       : "No players"}
                   </p>
                 </div>
-                <div className="rounded bg-blue-50 p-3 dark:bg-blue-900/20">
+                <div className="rounded bg-subtle p-3">
                   <p className="text-xs font-semibold uppercase text-gray-500">
                     Sends from {trade.receivingTeam.name}
                   </p>
@@ -362,7 +362,7 @@ function TradesSection({
                 {trade.status === "PENDING" && (
                   <>
                     <button
-                      className="rounded bg-green-600 px-2 py-1 text-white disabled:opacity-50"
+                      className="ui-button ui-button-primary"
                       disabled={!!busy}
                       onClick={() =>
                         onTradeAction(trade, "push_through")
@@ -371,7 +371,7 @@ function TradesSection({
                       Push through
                     </button>
                     <button
-                      className="rounded border border-red-600 px-2 py-1 text-red-600 disabled:opacity-50"
+                      className="ui-button ui-button-danger"
                       disabled={!!busy}
                       onClick={() => onTradeAction(trade, "veto")}
                     >
@@ -381,7 +381,7 @@ function TradesSection({
                 )}
                 {trade.status === "COMPLETED" && (
                   <button
-                    className="rounded border border-red-600 px-2 py-1 text-red-600 disabled:opacity-50"
+                    className="ui-button ui-button-danger"
                     disabled={!!busy}
                     onClick={() => onTradeAction(trade, "reverse")}
                   >
@@ -411,7 +411,7 @@ function MembersSection({
   onTransfer,
 }: MembersSectionProps) {
   return (
-    <section className="mt-6 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+    <section className="ui-card mt-4 min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]">
       <h2 className="text-xl font-semibold">Members</h2>
       <ul className="mt-3 divide-y dark:divide-gray-700">
         {members.map((member) => {
@@ -427,7 +427,7 @@ function MembersSection({
               <span className="flex gap-2">
                 {member.role !== "COMMISSIONER" && (
                   <button
-                    className="text-orange-600 disabled:opacity-50"
+                    className="ui-button ui-button-secondary"
                     disabled={!!busy}
                     onClick={() => onTransfer(member)}
                   >
@@ -435,7 +435,7 @@ function MembersSection({
                   </button>
                 )}
                 <button
-                  className="text-red-600 disabled:opacity-50"
+                  className="ui-button ui-button-danger"
                   disabled={!!busy}
                   onClick={() => onRemove(member)}
                 >
@@ -472,7 +472,7 @@ function DivisionsSection({
   const [newName, setNewName] = useState("");
 
   return (
-    <section className="mt-6 rounded-lg bg-white p-5 shadow dark:bg-gray-800">
+    <section className="ui-card mt-4 min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]">
       <h2 className="text-xl font-semibold">Divisions</h2>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
         Standings are grouped by division and the schedule favors
@@ -497,7 +497,7 @@ function DivisionsSection({
         />
         <button
           type="submit"
-          className="rounded bg-orange-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="ui-button ui-button-primary"
           disabled={!!busy || !newName.trim()}
         >
           Add Division
@@ -519,14 +519,14 @@ function DivisionsSection({
               </span>
               <span className="flex gap-2">
                 <button
-                  className="text-orange-600 disabled:opacity-50"
+                  className="ui-button ui-button-secondary"
                   disabled={!!busy}
                   onClick={() => onRename(division)}
                 >
                   Rename
                 </button>
                 <button
-                  className="text-red-600 disabled:opacity-50"
+                  className="ui-button ui-button-danger"
                   disabled={!!busy}
                   onClick={() => onDelete(division)}
                 >
@@ -902,18 +902,21 @@ export default function CommissionerPage() {
 
   return (
     <div className="min-h-screen font-sans">
-      <main className="mx-auto max-w-6xl px-4 py-8">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:py-8">
         <Link
           href={`/leagues/${id}/overview`}
-          className="text-sm text-orange-600 hover:text-orange-500"
+          className="ui-button ui-button-ghost mb-2 -ml-4"
         >
           &larr; Back to league
         </Link>
-        <h1 className="mt-2 text-3xl font-bold">Commissioner tools</h1>
-        <p className="text-gray-600 dark:text-gray-400">
-          Manage rosters, transactions, trades, and league membership for{" "}
-          {league.league.name}.
-        </p>
+        <header className="ui-card border-l-4 border-l-primary p-4 sm:p-6 [overflow-wrap:anywhere]">
+          <p className="ui-eyebrow">The league office / Administration</p>
+          <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Commissioner tools</h1>
+          <p className="mt-2 text-sm text-muted">
+            Manage rosters, transactions, trades, and league membership for{" "}
+            {league.league.name}.
+          </p>
+        </header>
         {actionError && (
           <p className="mt-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
             {actionError}

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
-import { PLAYOFF_SPOT_LABELS, type PlayoffSpot } from "@/lib/schedule/standings";
+import type { PlayoffSpot } from "@/lib/schedule/standings";
 import type { PlayoffBracket } from "@/lib/schedule/playoffs";
+import PlayoffSpotBadge from "@/components/league/PlayoffSpotBadge";
 import PlayoffBracketView, {
   type PlayoffFormatSettings,
 } from "@/components/league/PlayoffBracketView";
@@ -99,7 +100,7 @@ export default function StandingsPage() {
     }
   }, [loadData, status]);
 
-  if (status === "loading" || loading) {
+  if (status === "loading" || (status === "authenticated" && loading)) {
     return <div className="flex min-h-screen items-center justify-center">Loading...</div>;
   }
 
@@ -138,16 +139,19 @@ export default function StandingsPage() {
 
   return (
     <div className="min-h-screen w-full font-sans">
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <Link href={`/leagues/${params.id}/overview`} className="mb-2 inline-block text-sm text-orange-600 hover:text-orange-500">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:py-8">
+        <Link href={`/leagues/${params.id}/overview`} className="ui-button ui-button-ghost mb-2 -ml-4">
           &larr; Back to League
         </Link>
-        <h1 className="text-3xl font-bold">Standings</h1>
-        <p className="mb-8 text-gray-600 dark:text-gray-400">
-          Season {schedule.season} · {schedule.standingsStatus === "FINAL" ? "Final regular-season standings" :
-            schedule.standingsStatus === "CURRENT" ? "Current regular-season standings" :
-            "Rankings begin after the first completed matchup"}
-        </p>
+        <header className="ui-card mb-5 border-l-4 border-l-primary p-4 sm:p-6">
+          <p className="ui-eyebrow tabular-nums">Season {schedule.season} / League table</p>
+          <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Standings</h1>
+          <p className="mt-2 text-sm text-muted">
+            {schedule.standingsStatus === "FINAL" ? "Final regular-season standings" :
+              schedule.standingsStatus === "CURRENT" ? "Current regular-season standings" :
+              "Rankings begin after the first completed matchup"}
+          </p>
+        </header>
 
         {error && (
           <div className="mb-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-red-700">
@@ -189,8 +193,9 @@ export default function StandingsPage() {
           />
         )}
         {playoffBracket && (
-          <section className="mt-6 rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-            <h2 className="mb-4 text-xl font-semibold">Playoffs</h2>
+          <section className="ui-card mt-6 p-4 sm:p-6">
+            <p className="ui-eyebrow">Postseason / Bracket</p>
+            <h2 className="mb-3 text-2xl font-bold">Playoffs</h2>
             <PlayoffBracketView
               leagueId={params.id}
               bracket={playoffBracket}
@@ -218,24 +223,24 @@ function StandingsGroup({
 }) {
   return (
     <>
-      <ul aria-label={label} className="space-y-3 md:hidden">
+      <ul aria-label={label} className="ui-card divide-y divide-line md:hidden">
         {teams.map((team) => {
           const isViewer = team.user.id === userId;
           return (
-            <li key={team.teamId} className={`rounded-lg p-4 shadow-sm ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : "bg-white dark:bg-gray-800"}`}>
-              <div className="flex items-start gap-3">
-                {team.rank !== null && <span className="font-semibold">#{team.rank}</span>}
+            <li key={team.teamId} className={`px-3 py-3 first:rounded-t-[var(--radius-card)] last:rounded-b-[var(--radius-card)] ${isViewer ? "bg-orange-50" : ""}`}>
+              <div className="flex items-start gap-2">
+                {team.rank !== null && <span className="w-8 shrink-0 text-sm font-bold tabular-nums text-muted">#{team.rank}</span>}
                 <div className="min-w-0 flex-1 break-words">
                   <Link href={`/leagues/${leagueId}/teams/${team.teamId}`} className="font-semibold text-orange-600 hover:text-orange-500">
                     {team.name}
                   </Link>
                   {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
                   {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
-                  {team.playoffSpot && <p className="text-xs font-medium text-orange-600">{PLAYOFF_SPOT_LABELS[team.playoffSpot]}</p>}
-                  <p className="text-sm text-gray-600 dark:text-gray-400">{team.user.name || team.user.email}</p>
+                  <p className="text-xs text-muted">{team.user.name || team.user.email}</p>
+                  {team.playoffSpot && <div className="mt-1"><PlayoffSpotBadge spot={team.playoffSpot} /></div>}
                 </div>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-sm dark:border-gray-700">
+              <dl className="mt-2 grid grid-cols-3 gap-2 rounded bg-surface px-2 py-1.5 text-sm font-semibold tabular-nums">
                 <div><dt className="text-xs text-gray-500 dark:text-gray-400">W–L–T</dt><dd>{team.wins}–{team.losses}–{team.ties}</dd></div>
                 <div><dt className="text-xs text-gray-500 dark:text-gray-400">PF</dt><dd>{Number(team.pointsFor).toFixed(1)}</dd></div>
                 <div><dt className="text-xs text-gray-500 dark:text-gray-400">PA</dt><dd>{Number(team.pointsAgainst).toFixed(1)}</dd></div>
@@ -244,19 +249,19 @@ function StandingsGroup({
           );
         })}
       </ul>
-      <div className="hidden overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800 md:block">
-        <table aria-label={label} className="w-full text-sm">
+      <div className="ui-card hidden md:block">
+        <table aria-label={label} className="w-full table-fixed text-sm [&_th]:break-words [&_td]:break-words">
           <thead>
             <tr className="border-b dark:border-gray-700">
-              <th className="px-2 py-3 text-left">Rank</th>
-              <th className="px-2 py-3 text-left">Team</th>
-              <th className="px-2 py-3 text-left">Owner</th>
-              <th className="px-2 py-3 text-center">W</th>
-              <th className="px-2 py-3 text-center">L</th>
-              <th className="px-2 py-3 text-center">T</th>
-              <th className="px-2 py-3 text-right">PF</th>
-              <th className="px-2 py-3 text-right">PA</th>
-              <th className="px-2 py-3 text-right">Roster</th>
+              <th scope="col" className="w-16 rounded-tl-[var(--radius-card)] px-3 py-3 text-left">Rank</th>
+              <th scope="col" className="w-[28%] px-2 py-3 text-left">Team</th>
+              <th scope="col" className="px-2 py-3 text-left">Owner</th>
+              <th scope="col" className="w-[5%] px-1 py-3 text-center">W</th>
+              <th scope="col" className="w-[5%] px-1 py-3 text-center">L</th>
+              <th scope="col" className="w-[5%] px-1 py-3 text-center">T</th>
+              <th scope="col" className="w-[10%] px-2 py-3 text-right">PF</th>
+              <th scope="col" className="w-[10%] px-2 py-3 text-right">PA</th>
+              <th scope="col" className="w-20 rounded-tr-[var(--radius-card)] px-3 py-3 text-right">Roster</th>
             </tr>
           </thead>
           <tbody>
@@ -265,21 +270,21 @@ function StandingsGroup({
               return (
                 <tr
                   key={team.teamId}
-                  className={`border-b dark:border-gray-700 ${isViewer ? "bg-orange-50 dark:bg-orange-900/20" : ""}`}
+                  className={isViewer ? "bg-orange-50" : ""}
                 >
-                  <td className="px-2 py-3 font-medium">{team.rank ?? "—"}</td>
+                  <td className="px-3 py-2 font-bold text-muted">{team.rank ?? "—"}</td>
                   <td className="px-2 py-3 font-medium">
                     {team.name}
                     {isViewer && <span className="ml-2 text-xs text-orange-600">(You)</span>}
                     {showDivisionWinner && team.isDivisionWinner && <DivisionLeaderBadge />}
-                    {team.playoffSpot && <p className="text-xs font-medium text-orange-600">{PLAYOFF_SPOT_LABELS[team.playoffSpot]}</p>}
+                    {team.playoffSpot && <div className="mt-1"><PlayoffSpotBadge spot={team.playoffSpot} /></div>}
                   </td>
                   <td className="px-2 py-3 text-gray-600 dark:text-gray-400">
                     {team.user.name || team.user.email}
                   </td>
-                  <td className="px-2 py-3 text-center font-medium text-green-600">{team.wins}</td>
-                  <td className="px-2 py-3 text-center font-medium text-red-600">{team.losses}</td>
-                  <td className="px-2 py-3 text-center text-gray-500">{team.ties}</td>
+                  <td className="px-1 py-2 text-center font-semibold text-turf">{team.wins}</td>
+                  <td className="px-1 py-2 text-center font-semibold text-crimson">{team.losses}</td>
+                  <td className="px-1 py-2 text-center text-muted">{team.ties}</td>
                   <td className="px-2 py-3 text-right">{Number(team.pointsFor).toFixed(1)}</td>
                   <td className="px-2 py-3 text-right text-gray-500">{Number(team.pointsAgainst).toFixed(1)}</td>
                   <td className="px-2 py-3 text-right">
@@ -301,7 +306,8 @@ function DivisionLeaderBadge() {
   return (
     <span
       title="Division leader"
-      className="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-300"
+      className="ui-badge ml-2"
+      data-tone="final"
     >
       DIV
     </span>
