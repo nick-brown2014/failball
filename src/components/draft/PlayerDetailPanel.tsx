@@ -44,24 +44,31 @@ export default function PlayerDetailPanel({
 }) {
   if (!player) {
     return (
-      <aside className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-        <h2 className="text-lg font-semibold">Player details</h2>
-        <p className="mt-4 text-sm text-gray-500">
+      <aside className="ui-card research-section">
+        <p className="ui-eyebrow">Scouting Card</p>
+        <h2 className="mt-1 text-lg font-bold">Player details</h2>
+        <div className="ui-empty mt-4 text-sm">
           Select a player to see their Failball projection, weekly cues, and history.
-        </p>
+        </div>
       </aside>
     );
   }
 
   return (
-    <aside className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
+    <aside className="ui-card research-section border-t-4 border-t-primary">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-bold">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="pos-chip">{player.position ?? "TBD"}</span>
+            <span className="text-xs font-semibold text-muted">
+              {player.nflTeam || "Free agent"}
+            </span>
+          </div>
+          <h2 className="mt-1.5 text-xl font-bold">
             {player.externalPlayerId ? (
               <Link
                 href={`/players/${encodeURIComponent(player.externalPlayerId)}`}
-                className="hover:text-orange-600"
+                className="research-row-name text-xl"
               >
                 {player.fullName}
               </Link>
@@ -69,12 +76,8 @@ export default function PlayerDetailPanel({
               player.fullName
             )}
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
-            {player.position ?? "Position TBD"} · {player.nflTeam || "Free agent"}
-          </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <InjuryPill status={player.injuryStatus} />
           {player.externalPlayerId && onToggleWatchlist && (
             <WatchlistButton
               watched={Boolean(watched)}
@@ -86,37 +89,44 @@ export default function PlayerDetailPanel({
         </div>
       </div>
 
-      {player.cue && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <KickoffByeBadge cue={player.cue} />
-        </div>
-      )}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <InjuryPill status={player.injuryStatus} />
+        {player.cue && <KickoffByeBadge cue={player.cue} />}
+      </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <div className="rounded border border-gray-200 p-3 dark:border-gray-700">
-          <dt className="text-gray-500">Last season</dt>
-          <dd className="mt-1 font-semibold">
+        <div className="research-stat-tile">
+          <dt className="ui-eyebrow">Last season</dt>
+          <dd className="score mt-1 text-base font-bold text-ink">
             {player.lastSeason
-              ? `${player.lastSeason.totalPoints.toFixed(1)} pts (${player.lastSeason.avgPoints.toFixed(1)}/g)`
+              ? `${player.lastSeason.totalPoints.toFixed(1)} pts`
               : "—"}
           </dd>
+          {player.lastSeason && (
+            <dd className="score text-xs text-muted">
+              {player.lastSeason.avgPoints.toFixed(1)}/g · {player.lastSeason.weeksPlayed}g
+            </dd>
+          )}
         </div>
-        <div className="rounded border border-gray-200 p-3 dark:border-gray-700">
-          <dt className="text-gray-500">Season Failball proj</dt>
-          <dd className="mt-1 font-semibold text-orange-600">
+        <div className="research-stat-tile">
+          <dt className="ui-eyebrow">Season Failball proj</dt>
+          <dd className="score mt-1 text-base font-bold text-link">
             {player.projected?.totalPoints != null
               ? `${player.projected.totalPoints.toFixed(1)} pts`
               : player.projection?.seasonTotalPoints != null
                 ? `${player.projection.seasonTotalPoints.toFixed(1)} pts`
                 : "—"}
           </dd>
+          {player.projected?.avgPoints != null && (
+            <dd className="score text-xs text-muted">
+              {player.projected.avgPoints.toFixed(1)}/g
+            </dd>
+          )}
         </div>
       </dl>
 
-      <div className="mt-4 rounded border border-gray-200 p-3 dark:border-gray-700">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-          Translated Failball projection
-        </h3>
+      <div className="research-stat-tile mt-3">
+        <h3 className="ui-eyebrow">Translated Failball projection</h3>
         <div className="mt-2">
           <ProjectionBadge projection={player.projection} />
         </div>

@@ -28,86 +28,114 @@ export default function WatchlistCompareDrawer({
     return bp - ap || a.player.fullName.localeCompare(b.player.fullName);
   });
 
+  const topPoints = sorted[0]?.projection?.points ?? null;
+
   return (
     <div
-      className="ui-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="compare-drawer-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="watchlist-compare-title"
+      onClick={onClose}
     >
-      <div className="ui-modal w-full max-w-4xl p-6">
-        <div className="flex items-start justify-between gap-4 border-b border-gray-200 pb-4 dark:border-gray-700">
-          <div>
-            <h2 id="watchlist-compare-title" className="text-xl font-bold">
+      <div
+        className="compare-drawer"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="compare-drawer-header">
+          <div className="min-w-0">
+            <p className="ui-eyebrow">Player Research</p>
+            <h2 id="watchlist-compare-title" className="mt-1 text-xl font-bold text-ink">
               Compare Watchlist ({entries.length})
             </h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+            <p className="mt-1 text-sm text-muted">
               Side-by-side Failball projections, weekly cues, and league availability.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700"
+            className="ui-button ui-button-secondary shrink-0"
           >
             Close
           </button>
         </div>
 
-        {sorted.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-500">
-            No players on your watchlist yet. Click Watch on any player to save them for quick comparison.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {sorted.map((entry) => (
-              <div
-                key={entry.externalPlayerId}
-                className="flex flex-col justify-between rounded-lg border border-gray-200 p-4 dark:border-gray-700"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
+        <div className="compare-drawer-body">
+          {sorted.length === 0 ? (
+            <div className="ui-empty text-sm">
+              No players on your watchlist yet. Click Watch on any player to save them for quick comparison.
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {sorted.map((entry, index) => {
+                const isLeader =
+                  sorted.length > 1 &&
+                  index === 0 &&
+                  topPoints != null &&
+                  entry.projection?.points === topPoints;
+                return (
+                  <article
+                    key={entry.externalPlayerId}
+                    className="compare-card"
+                    data-leader={isLeader}
+                  >
                     <div>
-                      <Link
-                        href={`/players/${encodeURIComponent(entry.externalPlayerId)}`}
-                        className="font-semibold text-orange-600 hover:underline"
-                      >
-                        {entry.player.fullName}
-                      </Link>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {entry.player.position} · {entry.player.nflTeam || "FA"}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="pos-chip">{entry.player.position}</span>
+                            <span className="text-xs font-semibold text-muted">
+                              {entry.player.nflTeam || "FA"}
+                            </span>
+                            {isLeader && (
+                              <span className="ui-badge" data-tone="provisional">
+                                Top Proj
+                              </span>
+                            )}
+                          </div>
+                          <Link
+                            href={`/players/${encodeURIComponent(entry.externalPlayerId)}`}
+                            className="research-row-name mt-1.5 inline-block"
+                          >
+                            {entry.player.fullName}
+                          </Link>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === entry.externalPlayerId}
+                          onClick={() => onRemove(entry.externalPlayerId)}
+                          className="ui-button ui-button-ghost min-h-9 px-2 py-1 text-xs text-crimson"
+                          aria-label={`Remove ${entry.player.fullName} from watchlist`}
+                        >
+                          Remove
+                        </button>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                        <InjuryPill status={entry.player.injuryStatus} />
+                        <KickoffByeBadge cue={entry.cue} />
+                      </div>
+
+                      <div className="mt-3 border-t border-line pt-3">
+                        <ProjectionBadge projection={entry.projection} />
+                      </div>
+
+                      {entry.eligibility && (
+                        <div className="mt-3">
+                          <span className="policy-chip">
+                            {waiverAvailabilityLabel(entry.eligibility, timeZone) ||
+                              "Free agent"}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyId === entry.externalPlayerId}
-                      onClick={() => onRemove(entry.externalPlayerId)}
-                      className="text-xs text-gray-500 hover:text-red-600 disabled:opacity-40"
-                      aria-label={`Remove ${entry.player.fullName} from watchlist`}
-                    >
-                      Remove
-                    </button>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <InjuryPill status={entry.player.injuryStatus} />
-                    <KickoffByeBadge cue={entry.cue} />
-                  </div>
-
-                  <div className="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700">
-                    <ProjectionBadge projection={entry.projection} />
-                  </div>
-
-                  {entry.eligibility && (
-                    <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                      Status: {waiverAvailabilityLabel(entry.eligibility, timeZone)}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

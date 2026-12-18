@@ -67,7 +67,10 @@ export default function MockDraftPage() {
       const defaultTeams = Math.min(12, Math.max(2, payload.league.maxTeams || 8));
       const maxFeasibleRounds = Math.max(
         1,
-        Math.min(payload.settings.rosterSize || 15, Math.floor(payload.players.length / defaultTeams) || 1),
+        Math.min(
+          payload.settings.rosterSize || 15,
+          Math.floor(payload.players.length / defaultTeams) || 1,
+        ),
       );
       setTeamCount(defaultTeams);
       setTotalRounds(Math.min(6, maxFeasibleRounds));
@@ -159,7 +162,7 @@ export default function MockDraftPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-10 text-sm text-gray-500">
+      <div className="mx-auto max-w-7xl px-4 py-10 text-sm text-muted">
         Loading mock draft pool...
       </div>
     );
@@ -168,7 +171,7 @@ export default function MockDraftPage() {
   if (error || !poolData) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10">
-        <div className="rounded border border-red-300 bg-red-50 p-4 text-red-700">
+        <div role="alert" className="research-callout-danger">
           {error || "Unable to load mock draft"}
         </div>
       </div>
@@ -184,40 +187,41 @@ export default function MockDraftPage() {
   );
 
   return (
-    <div className="min-h-screen font-sans">
-      <main className="mx-auto max-w-7xl px-4 py-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="research-page min-h-screen font-sans">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
+        <header className="gameday-heading">
           <div>
             <Link
               href={`/leagues/${leagueId}/draft`}
-              className="text-sm text-orange-600 hover:text-orange-500"
+              className="text-sm font-semibold text-link hover:underline"
             >
               &larr; Back to live draft room
             </Link>
-            <h1 className="mt-1 text-3xl font-bold">Solo Mock Draft</h1>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            <p className="ui-eyebrow mt-3">Practice Room</p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">Solo Mock Draft</h1>
+            <p className="mt-1 text-sm text-muted">
               Practice against ranked Failball bots using {poolData.league.name}&apos;s scoring rules.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">
+          <div className="research-meta-strip">
+            <span className="ui-badge" data-tone="final">
               Practice mode · Zero league writes
             </span>
             <button
               type="button"
               onClick={() => setCompareOpen(true)}
-              className="rounded border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300"
+              className="ui-button ui-button-secondary"
             >
               Compare Watchlist ({watchlist.entries.length})
             </button>
           </div>
-        </div>
+        </header>
 
         {/* Setup / Reset Controls */}
-        <section className="mt-6 rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
+        <section className="ui-card research-section">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="text-sm">
-              <span className="block font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-sm font-medium text-ink">
+              <span className="block text-xs font-bold uppercase tracking-wide text-muted">
                 Draft type
               </span>
               <select
@@ -225,15 +229,15 @@ export default function MockDraftPage() {
                 onChange={(event) =>
                   setDraftType(event.target.value as "SNAKE" | "LINEAR")
                 }
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               >
                 <option value="SNAKE">Snake</option>
                 <option value="LINEAR">Linear</option>
               </select>
             </label>
 
-            <label className="text-sm">
-              <span className="block font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-sm font-medium text-ink">
+              <span className="block text-xs font-bold uppercase tracking-wide text-muted">
                 Teams
               </span>
               <select
@@ -251,7 +255,7 @@ export default function MockDraftPage() {
                   );
                   setTotalRounds((r) => Math.min(r, nextMaxRounds));
                 }}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               >
                 {[2, 4, 6, 8, 10, 12]
                   .filter((n) => n <= poolData.players.length)
@@ -263,18 +267,16 @@ export default function MockDraftPage() {
               </select>
             </label>
 
-            <label className="text-sm">
-              <span className="block font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-sm font-medium text-ink">
+              <span className="block text-xs font-bold uppercase tracking-wide text-muted">
                 Rounds
               </span>
               <select
                 value={totalRounds}
                 onChange={(event) => setTotalRounds(Number(event.target.value))}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               >
-                {Array.from(
-                  new Set([1, 2, 4, 6, 10, 15, maxRoundsForPool]),
-                )
+                {Array.from(new Set([1, 2, 4, 6, 10, 15, maxRoundsForPool]))
                   .filter((r) => r >= 1 && r <= maxRoundsForPool)
                   .sort((a, b) => a - b)
                   .map((rounds) => (
@@ -285,14 +287,14 @@ export default function MockDraftPage() {
               </select>
             </label>
 
-            <label className="text-sm">
-              <span className="block font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-sm font-medium text-ink">
+              <span className="block text-xs font-bold uppercase tracking-wide text-muted">
                 Your draft slot
               </span>
               <select
                 value={userSeat}
                 onChange={(event) => setUserSeat(Number(event.target.value))}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               >
                 {Array.from({ length: teamCount }, (_, i) => i + 1).map((seat) => (
                   <option key={seat} value={seat}>
@@ -302,11 +304,11 @@ export default function MockDraftPage() {
               </select>
             </label>
 
-            <div className="flex items-end gap-2">
+            <div className="flex items-end">
               <button
                 type="button"
                 onClick={() => startMockDraft()}
-                className="w-full rounded bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700"
+                className="ui-button ui-button-primary w-full"
               >
                 {state ? "Restart Mock Draft" : "Start Mock Draft"}
               </button>
@@ -317,45 +319,46 @@ export default function MockDraftPage() {
         {/* Completed Recap */}
         {state?.status === "COMPLETED" && recap && (
           <section className="mt-6 space-y-6">
-            <div className="rounded-lg border border-green-200 bg-green-50 p-6 dark:border-green-800 dark:bg-green-900/20">
+            <div className="ui-card research-section border-t-4 border-t-turf">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl font-bold">Mock Draft Recap</h2>
-                  <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
+                  <p className="ui-eyebrow">Practice Complete</p>
+                  <h2 className="mt-1 text-2xl font-bold">Mock Draft Recap</h2>
+                  <p className="mt-1 text-sm text-muted">
                     {recap.totalPicks} picks completed · Practice only (real league tables untouched).
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startMockDraft()}
-                  className="rounded bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700"
+                  className="ui-button ui-button-primary"
                 >
                   Run Another Mock Draft
                 </button>
               </div>
 
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded bg-white p-4 shadow-sm dark:bg-gray-800">
-                  <p className="text-xs uppercase text-gray-500">Projected Season</p>
-                  <p className="mt-1 text-2xl font-bold text-orange-600">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="research-stat-tile">
+                  <p className="ui-eyebrow">Projected Season</p>
+                  <p className="score mt-1 text-2xl font-bold text-link">
                     {recap.userTeam.projectedSeasonTotal.toFixed(2)} pts
                   </p>
                 </div>
-                <div className="rounded bg-white p-4 shadow-sm dark:bg-gray-800">
-                  <p className="text-xs uppercase text-gray-500">Projected Weekly Avg</p>
-                  <p className="mt-1 text-2xl font-bold">
+                <div className="research-stat-tile">
+                  <p className="ui-eyebrow">Projected Weekly Avg</p>
+                  <p className="score mt-1 text-2xl font-bold text-ink">
                     {recap.userTeam.projectedWeeklyAvg.toFixed(2)} pts
                   </p>
                 </div>
-                <div className="rounded bg-white p-4 shadow-sm dark:bg-gray-800">
-                  <p className="text-xs uppercase text-gray-500">Rank vs Bots</p>
-                  <p className="mt-1 text-2xl font-bold">
+                <div className="research-stat-tile">
+                  <p className="ui-eyebrow">Rank vs Bots</p>
+                  <p className="score mt-1 text-2xl font-bold text-ink">
                     #{recap.userRankAmongTeams} of {state.config.teamCount}
                   </p>
                 </div>
-                <div className="rounded bg-white p-4 shadow-sm dark:bg-gray-800">
-                  <p className="text-xs uppercase text-gray-500">Roster Split</p>
-                  <p className="mt-1 text-2xl font-bold">
+                <div className="research-stat-tile">
+                  <p className="ui-eyebrow">Roster Split</p>
+                  <p className="score mt-1 text-2xl font-bold text-ink">
                     {recap.userTeam.startersCount} S · {recap.userTeam.benchCount} BN
                   </p>
                 </div>
@@ -363,24 +366,25 @@ export default function MockDraftPage() {
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
-              <div className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-                <h3 className="text-lg font-semibold">Your Drafted Roster</h3>
-                <div className="mt-3 space-y-2">
+              <div className="ui-card research-section min-w-0">
+                <p className="ui-eyebrow">Your Team</p>
+                <h3 className="mt-1 text-lg font-bold">Your Drafted Roster</h3>
+                <div className="research-list mt-3">
                   {[...recap.userStarters, ...recap.userBench].map((entry) => (
                     <div
                       key={entry.externalPlayerId}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 px-3 py-2 text-sm dark:border-gray-700"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-surface px-3 py-2 text-sm"
                     >
-                      <div>
-                        <span className="mr-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold dark:bg-gray-700">
+                      <div className="min-w-0">
+                        <span className="pos-chip mr-2">
                           {entry.slotType === "STARTER" ? entry.position : "BN"}
                         </span>
-                        <span className="font-medium">{entry.player.fullName}</span>
-                        <span className="ml-2 text-xs text-gray-500">
+                        <span className="font-semibold">{entry.player.fullName}</span>
+                        <span className="score ml-2 text-xs text-muted">
                           {entry.player.nflTeam || "FA"} · Rd {entry.round} (#{entry.pickNumber})
                         </span>
                       </div>
-                      <span className="font-semibold text-orange-600">
+                      <span className="score font-bold text-link">
                         {entry.player.projectedTotalPoints != null
                           ? `${entry.player.projectedTotalPoints.toFixed(1)} proj`
                           : "—"}
@@ -390,32 +394,31 @@ export default function MockDraftPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-                <h3 className="text-lg font-semibold">Projected Team Standings</h3>
+              <div className="ui-card research-section min-w-0">
+                <p className="ui-eyebrow">Simulation Summary</p>
+                <h3 className="mt-1 text-lg font-bold">Projected Team Standings</h3>
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-gray-200 text-xs uppercase text-gray-500 dark:border-gray-700">
+                    <thead>
                       <tr>
-                        <th className="py-2 pr-3">Rank</th>
-                        <th className="py-2 pr-3">Team</th>
-                        <th className="py-2 pr-3">Picks</th>
-                        <th className="py-2 text-right">Proj Season</th>
+                        <th className="px-2 py-2.5">Rank</th>
+                        <th className="px-2 py-2.5">Team</th>
+                        <th className="px-2 py-2.5">Picks</th>
+                        <th className="px-2 py-2.5 text-right">Proj Season</th>
                       </tr>
                     </thead>
                     <tbody>
                       {recap.teamStandings.map((team, idx) => (
                         <tr
                           key={team.teamId}
-                          className={`border-b border-gray-100 dark:border-gray-700 ${
-                            team.isUser ? "bg-orange-50/60 font-semibold dark:bg-orange-900/20" : ""
-                          }`}
+                          className={team.isUser ? "bg-[var(--status-provisional-surface)] font-semibold" : ""}
                         >
-                          <td className="py-2 pr-3">#{idx + 1}</td>
-                          <td className="py-2 pr-3">
+                          <td className="score px-2 py-2.5">#{idx + 1}</td>
+                          <td className="px-2 py-2.5">
                             {team.teamName} (Slot {team.seat})
                           </td>
-                          <td className="py-2 pr-3">{team.picksCount}</td>
-                          <td className="py-2 text-right text-orange-600">
+                          <td className="score px-2 py-2.5">{team.picksCount}</td>
+                          <td className="score px-2 py-2.5 text-right font-bold text-link">
                             {team.projectedSeasonTotal.toFixed(2)}
                           </td>
                         </tr>
@@ -426,34 +429,35 @@ export default function MockDraftPage() {
               </div>
             </div>
 
-            <div className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-              <h3 className="text-lg font-semibold">Full Mock Draft Board</h3>
-              <div className="mt-3 max-h-96 overflow-y-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-700">
+            <div className="ui-card research-section min-w-0">
+              <p className="ui-eyebrow">Pick-by-Pick Log</p>
+              <h3 className="mt-1 text-lg font-bold">Full Mock Draft Board</h3>
+              <div className="mt-3 max-h-96 overflow-auto">
+                <table className="w-full min-w-[32rem] text-left text-sm">
+                  <thead className="sticky top-0">
                     <tr>
-                      <th className="px-3 py-2">Pick</th>
-                      <th className="px-3 py-2">Team</th>
-                      <th className="px-3 py-2">Player</th>
-                      <th className="px-3 py-2">Pos</th>
-                      <th className="px-3 py-2 text-right">Proj</th>
+                      <th className="px-3 py-2.5">Pick</th>
+                      <th className="px-3 py-2.5">Team</th>
+                      <th className="px-3 py-2.5">Player</th>
+                      <th className="px-3 py-2.5">Pos</th>
+                      <th className="px-3 py-2.5 text-right">Proj</th>
                     </tr>
                   </thead>
                   <tbody>
                     {state.picks.map((pick) => (
                       <tr
                         key={pick.pickNumber}
-                        className={`border-t border-gray-100 dark:border-gray-700 ${
-                          pick.isUser ? "bg-orange-50/50 dark:bg-orange-900/15" : ""
-                        }`}
+                        className={pick.isUser ? "bg-[var(--status-provisional-surface)]" : ""}
                       >
-                        <td className="px-3 py-2 text-xs text-gray-500">
+                        <td className="score px-3 py-2 text-xs text-muted">
                           Rd {pick.round}.{pick.pickInRound} (#{pick.pickNumber})
                         </td>
-                        <td className="px-3 py-2 font-medium">{pick.teamName}</td>
+                        <td className="px-3 py-2 font-semibold">{pick.teamName}</td>
                         <td className="px-3 py-2">{pick.player.fullName}</td>
-                        <td className="px-3 py-2 text-gray-500">{pick.player.position}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="px-3 py-2">
+                          <span className="pos-chip">{pick.player.position}</span>
+                        </td>
+                        <td className="score px-3 py-2 text-right font-semibold text-link">
                           {pick.player.projectedTotalPoints != null
                             ? pick.player.projectedTotalPoints.toFixed(1)
                             : "—"}
@@ -470,12 +474,12 @@ export default function MockDraftPage() {
         {/* Active Mock Draft Room */}
         {state?.status === "IN_PROGRESS" && (
           <div className="mt-6 space-y-6">
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-slate-900 p-4 text-white">
-              <div>
-                <p className="text-xs uppercase tracking-wide text-inverse-muted">
+            <section className="draft-clock-banner flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="score text-xs font-bold uppercase tracking-[0.12em] text-primary">
                   Round {state.currentRound} of {state.config.totalRounds} · Pick #{state.currentPick}
                 </p>
-                <p className="mt-0.5 text-lg font-bold">
+                <p className="mt-1 text-xl font-bold text-surface">
                   On the clock: {onClock?.name ?? "Your Team"}
                 </p>
               </div>
@@ -483,7 +487,7 @@ export default function MockDraftPage() {
                 <button
                   type="button"
                   onClick={handleAutopick}
-                  className="rounded bg-inverse-raised px-3 py-2 text-sm font-medium hover:bg-slate-600"
+                  className="draft-inverse-btn"
                 >
                   Autopick for me
                 </button>
@@ -497,65 +501,54 @@ export default function MockDraftPage() {
               </div>
             </section>
 
-            <div className="grid gap-6 lg:grid-cols-3">
+            <div className="grid gap-6 lg:grid-cols-12">
               {/* Player Pool */}
-              <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800 lg:col-span-2">
-                <div className="flex flex-wrap items-center gap-3">
+              <section className="ui-card research-section min-w-0 lg:col-span-8">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search available players..."
-                    className="min-w-48 flex-1 rounded border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
+                    className="ui-input flex-1"
                   />
                   <button
                     type="button"
                     aria-pressed={watchlistOnly}
+                    data-active={watchlistOnly}
                     onClick={() => setWatchlistOnly((value) => !value)}
-                    className={`rounded border px-3 py-2 text-xs font-semibold ${
-                      watchlistOnly
-                        ? "border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
-                        : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200"
-                    }`}
+                    className="research-pill research-pill-watch shrink-0"
                   >
                     ★ Watchlist only ({watchlist.watchedIds.size})
                   </button>
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-1.5">
+                <div className="research-pill-group mt-3">
                   {POSITIONS.map((item) => (
                     <button
                       key={item}
                       type="button"
+                      data-active={position === item}
                       onClick={() => setPosition(item)}
-                      className={`rounded px-2.5 py-1 text-xs font-medium ${
-                        position === item
-                          ? "bg-orange-600 text-white"
-                          : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200"
-                      }`}
+                      className="research-pill"
                     >
                       {item}
                     </button>
                   ))}
                 </div>
 
-                <ul className="mt-4 divide-y divide-gray-100 dark:divide-gray-700">
+                <ul className="research-list mt-4">
                   {availablePlayers.slice(0, 40).map((player) => {
                     const queued = state.queue.includes(player.externalPlayerId);
                     return (
-                      <li
-                        key={player.externalPlayerId}
-                        className="flex flex-wrap items-start justify-between gap-3 py-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold text-gray-400">
+                      <li key={player.externalPlayerId} className="research-row">
+                        <div className="research-row-main">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="score text-xs font-bold text-muted">
                               #{player.rank}
                             </span>
-                            <span className="font-semibold">{player.fullName}</span>
-                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium dark:bg-gray-700">
-                              {player.position}
-                            </span>
-                            <span className="text-xs text-gray-500">
+                            <span className="research-row-name">{player.fullName}</span>
+                            <span className="pos-chip">{player.position}</span>
+                            <span className="text-xs font-semibold text-muted">
                               {player.nflTeam || "FA"}
                             </span>
                             <InjuryPill status={player.injuryStatus} />
@@ -566,7 +559,7 @@ export default function MockDraftPage() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <div className="research-row-actions">
                           <WatchlistButton
                             compact
                             watched={watchlist.isWatched(player.externalPlayerId)}
@@ -578,19 +571,16 @@ export default function MockDraftPage() {
                           />
                           <button
                             type="button"
+                            data-active={queued}
                             onClick={() => toggleQueue(player.externalPlayerId)}
-                            className={`rounded border px-2.5 py-1 text-xs font-medium ${
-                              queued
-                                ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-200"
-                                : "border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200"
-                            }`}
+                            className="research-pill research-pill-watch"
                           >
                             {queued ? "Queued" : "Queue"}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleUserPick(player.externalPlayerId)}
-                            className="rounded bg-orange-600 px-3 py-1 text-xs font-semibold text-white hover:bg-orange-700"
+                            className="ui-button ui-button-primary min-h-9 px-3 py-1.5 text-xs"
                           >
                             Draft
                           </button>
@@ -599,7 +589,7 @@ export default function MockDraftPage() {
                     );
                   })}
                   {availablePlayers.length === 0 && (
-                    <li className="py-8 text-center text-sm text-gray-500">
+                    <li className="ui-empty text-sm">
                       No available players match the current filter.
                     </li>
                   )}
@@ -607,31 +597,34 @@ export default function MockDraftPage() {
               </section>
 
               {/* Sidebar: Queue, My Roster, Recent Picks */}
-              <div className="space-y-6">
-                <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-                  <h2 className="text-base font-semibold">
+              <div className="min-w-0 space-y-6 lg:col-span-4">
+                <section className="ui-card research-section">
+                  <p className="ui-eyebrow">Autopick Order</p>
+                  <h2 className="mt-0.5 text-base font-bold">
                     Your Queue ({state.queue.length})
                   </h2>
                   {state.queue.length === 0 ? (
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="mt-2 text-xs text-muted">
                       Queue players to guide Autopick and Sim Remaining.
                     </p>
                   ) : (
-                    <ul className="mt-2 space-y-1.5 text-sm">
+                    <ul className="mt-3 space-y-1.5 text-sm">
                       {state.queue.map((id, idx) => {
                         const player = playerById.get(id);
                         return (
                           <li
                             key={id}
-                            className="flex items-center justify-between gap-2 rounded border border-gray-200 px-2.5 py-1.5 dark:border-gray-700"
+                            className="flex items-center justify-between gap-2 rounded border border-line bg-subtle/40 px-2.5 py-2"
                           >
-                            <span className="truncate">
-                              {idx + 1}. {player?.fullName ?? id} ({player?.position ?? "—"})
+                            <span className="truncate font-medium">
+                              <span className="score mr-1 text-xs text-muted">{idx + 1}.</span>
+                              {player?.fullName ?? id}{" "}
+                              <span className="pos-chip ml-1">{player?.position ?? "—"}</span>
                             </span>
                             <button
                               type="button"
                               onClick={() => toggleQueue(id)}
-                              className="text-xs text-red-600 hover:underline"
+                              className="text-xs font-bold text-crimson hover:underline"
                             >
                               Remove
                             </button>
@@ -642,30 +635,29 @@ export default function MockDraftPage() {
                   )}
                 </section>
 
-                <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-                  <h2 className="text-base font-semibold">
+                <section className="ui-card research-section">
+                  <p className="ui-eyebrow">Lineup Tracker</p>
+                  <h2 className="mt-0.5 text-base font-bold">
                     Your Mock Roster ({userTeam?.roster.length ?? 0}/{state.config.totalRounds})
                   </h2>
                   {!userTeam || userTeam.roster.length === 0 ? (
-                    <p className="mt-2 text-xs text-gray-500">
-                      No players drafted yet.
-                    </p>
+                    <p className="mt-2 text-xs text-muted">No players drafted yet.</p>
                   ) : (
-                    <ul className="mt-2 space-y-1.5 text-sm">
+                    <ul className="mt-3 space-y-1.5 text-sm">
                       {userTeam.roster.map((entry) => {
                         const player = playerById.get(entry.externalPlayerId);
                         return (
                           <li
                             key={entry.externalPlayerId}
-                            className="flex items-center justify-between gap-2 rounded border border-gray-200 px-2.5 py-1.5 dark:border-gray-700"
+                            className="flex items-center justify-between gap-2 rounded border border-line bg-surface px-2.5 py-2"
                           >
-                            <span className="truncate">
-                              <span className="mr-1.5 text-xs font-semibold text-gray-500">
+                            <span className="truncate font-medium">
+                              <span className="pos-chip mr-1.5">
                                 {entry.slotType === "STARTER" ? entry.position : "BN"}
                               </span>
                               {player?.fullName ?? entry.externalPlayerId}
                             </span>
-                            <span className="text-xs text-gray-500">
+                            <span className="score shrink-0 text-xs text-muted">
                               Rd {entry.round}
                             </span>
                           </li>
@@ -675,31 +667,33 @@ export default function MockDraftPage() {
                   )}
                 </section>
 
-                <section className="rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-                  <h2 className="text-base font-semibold">
+                <section className="ui-card research-section">
+                  <p className="ui-eyebrow">Live Ticker</p>
+                  <h2 className="mt-0.5 text-base font-bold">
                     Recent Picks ({state.picks.length})
                   </h2>
                   {state.picks.length === 0 ? (
-                    <p className="mt-2 text-xs text-gray-500">
-                      You have the first pick!
-                    </p>
+                    <p className="mt-2 text-xs text-muted">You have the first pick!</p>
                   ) : (
-                    <ul className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-xs">
-                      {[...state.picks].reverse().slice(0, 20).map((pick) => (
-                        <li
-                          key={pick.pickNumber}
-                          className={`flex items-center justify-between gap-2 rounded px-2 py-1 ${
-                            pick.isUser
-                              ? "bg-orange-50 font-semibold dark:bg-orange-900/20"
-                              : "bg-gray-50 dark:bg-gray-700/40"
-                          }`}
-                        >
-                          <span className="truncate">
-                            #{pick.pickNumber} {pick.teamName}: {pick.player.fullName} (
-                            {pick.player.position})
-                          </span>
-                        </li>
-                      ))}
+                    <ul className="mt-3 max-h-64 space-y-1.5 overflow-y-auto text-xs">
+                      {[...state.picks]
+                        .reverse()
+                        .slice(0, 20)
+                        .map((pick) => (
+                          <li
+                            key={pick.pickNumber}
+                            className={`flex items-center justify-between gap-2 rounded border px-2.5 py-1.5 ${
+                              pick.isUser
+                                ? "border-link bg-[var(--status-provisional-surface)] font-semibold"
+                                : "border-line bg-subtle/40"
+                            }`}
+                          >
+                            <span className="truncate">
+                              <span className="score mr-1 text-muted">#{pick.pickNumber}</span>
+                              {pick.teamName}: {pick.player.fullName} ({pick.player.position})
+                            </span>
+                          </li>
+                        ))}
                     </ul>
                   )}
                 </section>
