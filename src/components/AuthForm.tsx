@@ -133,7 +133,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
 
   return (
     <div className="w-full max-w-md mx-auto">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8">
+      <div className="ui-card border-t-4 border-t-primary p-5 sm:p-8">
         <h2 className="text-2xl font-bold mb-6 text-center">
           {isSignUp ? "Create Account" : "Sign In"}
         </h2>
@@ -155,7 +155,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className={`w-full px-3 py-2 border rounded-md dark:bg-gray-700 dark:border-gray-600 ${
+                className={`ui-input ${
                   fieldErrors.name ? "border-red-500" : ""
                 }`}
                 placeholder="Your name"
@@ -176,7 +176,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md dark:bg-gray-700 dark:border-gray-600 ${
+              className={`ui-input ${
                 fieldErrors.email ? "border-red-500" : ""
               }`}
               placeholder="you@example.com"
@@ -195,7 +195,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md dark:bg-gray-700 dark:border-gray-600 ${
+              className={`ui-input ${
                 fieldErrors.password ? "border-red-500" : ""
               }`}
               placeholder="••••••••"
@@ -224,7 +224,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-foreground text-background py-2 px-4 rounded-md hover:opacity-90 disabled:opacity-50 transition-opacity"
+            className="ui-button ui-button-primary w-full"
           >
             {loading ? "Loading..." : isSignUp ? "Sign Up" : "Sign In"}
           </button>
@@ -236,7 +236,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
               Already have an account?{" "}
               <button
                 onClick={() => setIsSignUp(false)}
-                className="text-blue-600 hover:underline"
+                className="font-semibold text-link underline"
               >
                 Sign in
               </button>
@@ -246,7 +246,7 @@ export default function AuthForm({ initialSignUp = false, callbackUrl = "/dashbo
               Don&apos;t have an account?{" "}
               <button
                 onClick={() => setIsSignUp(true)}
-                className="text-blue-600 hover:underline"
+                className="font-semibold text-link underline"
               >
                 Sign up
               </button>

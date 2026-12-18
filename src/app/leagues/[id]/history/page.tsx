@@ -216,8 +216,8 @@ export default function LeagueHistoryPage() {
           <>
             <section className="mt-8">
               <h2 className="mb-3 text-xl font-semibold">Champions</h2>
-              <div className="overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-                <table className="w-full text-sm">
+              <div className="ui-card p-3 sm:p-6">
+                <table className="w-full text-sm [&_td]:[overflow-wrap:anywhere]">
                   <thead>
                     <tr className="border-b dark:border-gray-700">
                       <th className="px-2 py-3 text-left">Season</th>
@@ -254,35 +254,35 @@ export default function LeagueHistoryPage() {
 
             <section className="mt-8">
               <h2 className="mb-3 text-xl font-semibold">All-time records</h2>
-              <div className="overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b dark:border-gray-700">
-                      <th className="px-2 py-3 text-left">Team</th>
-                      <th className="px-2 py-3 text-center">Seasons</th>
-                      <th className="px-2 py-3 text-center">W</th>
-                      <th className="px-2 py-3 text-center">L</th>
-                      <th className="px-2 py-3 text-center">T</th>
-                      <th className="px-2 py-3 text-right">PF</th>
-                      <th className="px-2 py-3 text-right">PA</th>
-                      <th className="px-2 py-3 text-center">Titles</th>
-                      <th className="px-2 py-3 text-center">Playoffs</th>
-                      <th className="px-2 py-3 text-center">Best finish</th>
+              <div className="ui-card p-3 sm:p-6">
+                <table role="table" className="block w-full text-sm md:table max-md:[&_td]:border-0">
+                  <thead role="rowgroup" className="max-md:sr-only">
+                    <tr role="row" className="border-b">
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-left">Team</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">Seasons</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">W</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">L</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">T</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-right">PF</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-right">PA</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">Titles</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">Playoffs</th>
+                      <th role="columnheader" scope="col" className="px-2 py-3 text-center">Best finish</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup" className="max-md:block max-md:border-t">
                     {history.allTime.map((team) => (
-                      <tr key={team.teamId} className="border-b dark:border-gray-700">
-                        <td className="px-2 py-3 font-medium">{teamName(team.teamId)}</td>
-                        <td className="px-2 py-3 text-center">{team.seasons}</td>
-                        <td className="px-2 py-3 text-center font-medium text-green-600">{team.wins}</td>
-                        <td className="px-2 py-3 text-center font-medium text-red-600">{team.losses}</td>
-                        <td className="px-2 py-3 text-center text-gray-500">{team.ties}</td>
-                        <td className="px-2 py-3 text-right">{team.pointsFor.toFixed(1)}</td>
-                        <td className="px-2 py-3 text-right text-gray-500">{team.pointsAgainst.toFixed(1)}</td>
-                        <td className="px-2 py-3 text-center">{team.championships}</td>
-                        <td className="px-2 py-3 text-center">{team.playoffAppearances}</td>
-                        <td className="px-2 py-3 text-center">{team.bestFinish ?? "-"}</td>
+                      <tr role="row" key={team.teamId} className="border-b max-md:grid max-md:grid-cols-4 max-md:gap-y-1 max-md:py-2">
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] font-medium max-md:col-span-2 max-md:row-start-1">{teamName(team.teamId)}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">Seasons</span>{team.seasons}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center font-medium text-green-600"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">W</span>{team.wins}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center font-medium text-red-600"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">L</span>{team.losses}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center text-gray-500"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">T</span>{team.ties}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-right"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">PF</span>{team.pointsFor.toFixed(1)}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-right text-gray-500"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">PA</span>{team.pointsAgainst.toFixed(1)}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">Titles</span>{team.championships}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">Playoffs</span>{team.playoffAppearances}</td>
+                        <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center max-md:col-span-2 max-md:col-start-3 max-md:row-start-1"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">Best finish</span>{team.bestFinish ?? "-"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -345,7 +345,7 @@ export default function LeagueHistoryPage() {
                 {history.seasons.map((season) => (
                   <div
                     key={season.season}
-                    className="overflow-x-auto rounded-lg bg-white p-6 shadow-lg dark:bg-gray-800"
+                    className="ui-card p-3 sm:p-6"
                   >
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-lg font-semibold">Season {season.season}</h3>
@@ -377,30 +377,30 @@ export default function LeagueHistoryPage() {
                         This season has not been archived yet.
                       </p>
                     ) : (
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b dark:border-gray-700">
-                            <th className="px-2 py-3 text-left">Rank</th>
-                            <th className="px-2 py-3 text-left">Team</th>
-                            <th className="px-2 py-3 text-center">W</th>
-                            <th className="px-2 py-3 text-center">L</th>
-                            <th className="px-2 py-3 text-center">T</th>
-                            <th className="px-2 py-3 text-right">PF</th>
-                            <th className="px-2 py-3 text-right">PA</th>
-                            <th className="px-2 py-3 text-right">Finish</th>
+                      <table role="table" className="block w-full text-sm md:table max-md:[&_td]:border-0">
+                        <thead role="rowgroup" className="max-md:sr-only">
+                          <tr role="row" className="border-b dark:border-gray-700">
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-left">Rank</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-left">Team</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-center">W</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-center">L</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-center">T</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-right">PF</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-right">PA</th>
+                            <th role="columnheader" scope="col" className="px-2 py-3 text-right">Finish</th>
                           </tr>
                         </thead>
-                        <tbody>
+                        <tbody role="rowgroup" className="max-md:block max-md:border-t">
                           {season.records.map((record) => (
-                            <tr key={record.teamId} className="border-b dark:border-gray-700">
-                              <td className="px-2 py-3 font-medium">{record.finalRank}</td>
-                              <td className="px-2 py-3">{teamName(record.teamId)}</td>
-                              <td className="px-2 py-3 text-center font-medium text-green-600">{record.wins}</td>
-                              <td className="px-2 py-3 text-center font-medium text-red-600">{record.losses}</td>
-                              <td className="px-2 py-3 text-center text-gray-500">{record.ties}</td>
-                              <td className="px-2 py-3 text-right">{record.pointsFor.toFixed(1)}</td>
-                              <td className="px-2 py-3 text-right text-gray-500">{record.pointsAgainst.toFixed(1)}</td>
-                              <td className="px-2 py-3 text-right">
+                            <tr role="row" key={record.teamId} className="border-b max-md:grid max-md:grid-cols-10 max-md:gap-y-1 max-md:py-2">
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] font-medium max-md:row-start-1">{record.finalRank}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] max-md:col-span-5 max-md:row-start-1">{teamName(record.teamId)}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center font-medium text-green-600 max-md:col-span-2 max-md:text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">W</span>{record.wins}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center font-medium text-red-600 max-md:col-span-2 max-md:text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">L</span>{record.losses}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-center text-gray-500 max-md:col-span-2 max-md:text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">T</span>{record.ties}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-right max-md:col-span-2 max-md:text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">PF</span>{record.pointsFor.toFixed(1)}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-right text-gray-500 max-md:col-span-2 max-md:text-center"><span aria-hidden="true" className="ui-eyebrow block text-[0.6rem] md:hidden">PA</span>{record.pointsAgainst.toFixed(1)}</td>
+                              <td role="cell" className="min-w-0 px-1 md:px-2 md:py-3 [overflow-wrap:anywhere] text-right max-md:col-span-4 max-md:col-start-7 max-md:row-start-1">
                                 <span
                                   className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${RESULT_BADGES[record.playoffResult]}`}
                                 >

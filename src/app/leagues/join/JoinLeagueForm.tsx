@@ -69,8 +69,9 @@ export default function JoinLeagueForm({ initialCode, leagueName, initialError, 
         >
           &larr; Back to Dashboard
         </Link>
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 mt-4">
-          <h1 className="text-2xl font-bold mb-2">Join a League</h1>
+        <div className="ui-card mt-3 border-t-4 border-t-primary p-4 sm:p-6">
+          <p className="ui-eyebrow mb-1">Preseason / League invitation</p>
+          <h1 className="mb-2 text-3xl font-extrabold">Join a League</h1>
           <p className="text-gray-600 dark:text-gray-400 mb-6">
             {leagueName && code === initialCode ? `You’ve been invited to join ${leagueName}.` : "Enter the invite code from your commissioner."}
           </p>
@@ -97,7 +98,7 @@ export default function JoinLeagueForm({ initialCode, leagueName, initialError, 
                 }}
                 required
                 maxLength={8}
-                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               />
               {fieldError("code") && (
                 <span className="text-sm text-red-600">
@@ -111,7 +112,7 @@ export default function JoinLeagueForm({ initialCode, leagueName, initialError, 
                 value={teamName}
                 onChange={(event) => setTeamName(event.target.value)}
                 required
-                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                className="ui-input mt-1"
               />
               {fieldError("teamName") && (
                 <span className="text-sm text-red-600">
@@ -121,7 +122,7 @@ export default function JoinLeagueForm({ initialCode, leagueName, initialError, 
             </label>
             <button
               disabled={submitting || !!joinedId || code === blockedCode}
-              className="w-full rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+              className="ui-button ui-button-primary w-full"
             >
               {submitting ? "Joining..." : "Join League"}
             </button>
