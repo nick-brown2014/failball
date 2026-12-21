@@ -20,8 +20,9 @@ export default function ContactForm() {
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8">
+    <div className="ui-card mx-auto w-full max-w-2xl border-t-4 border-t-primary p-5 sm:p-8">
       <div className="mb-6">
+        <p className="ui-eyebrow text-center">The league office / Contact</p>
         <h2 className="text-3xl font-bold text-center mb-2">
           Contact Us
         </h2>
@@ -41,7 +42,7 @@ export default function ContactForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="ui-input"
             placeholder="Your full name"
           />
         </div>
@@ -56,7 +57,7 @@ export default function ContactForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            className="ui-input"
             placeholder="Your email address"
           />
         </div>
@@ -71,7 +72,7 @@ export default function ContactForm() {
             onChange={(e) => setMessage(e.target.value)}
             required
             rows={6}
-            className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 resize-vertical"
+            className="ui-input resize-y"
             placeholder="Dear Failballers..."
           />
         </div>
@@ -79,11 +80,7 @@ export default function ContactForm() {
         <button
           type="submit"
           disabled={!isFormValid}
-          className={`w-full font-medium py-3 px-6 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 ${
-            isFormValid
-              ? 'bg-orange-600 hover:bg-orange-700 text-white cursor-pointer'
-              : 'bg-gray-400 text-gray-300 cursor-not-allowed'
-          }`}
+          className="ui-button ui-button-primary w-full"
         >
           Submit
         </button>

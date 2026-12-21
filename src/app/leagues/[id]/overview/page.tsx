@@ -7,7 +7,8 @@ import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { invitePath } from "@/lib/invites";
 import { useLeagueNav } from "@/components/league/LeagueContext";
-import { PLAYOFF_SPOT_LABELS, type PlayoffSpot } from "@/lib/schedule/standings";
+import type { PlayoffSpot } from "@/lib/schedule/standings";
+import PlayoffSpotBadge from "@/components/league/PlayoffSpotBadge";
 import { leagueOnboardingSteps, type LeagueOnboarding } from "@/lib/leagueOnboarding";
 import {
   ACTIVITY_TYPE_LABELS,
@@ -395,12 +396,12 @@ export default function LeaguePage() {
 
   return (
     <div className="font-sans min-h-screen w-full">
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
-        <div className="flex flex-wrap justify-between items-end gap-4 mb-8">
-          <div>
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-8">
+        <div className="ui-card mb-6 flex flex-wrap items-end justify-between gap-4 border-l-4 border-l-primary p-4 sm:p-6">
+          <div className="min-w-0 max-sm:w-full [overflow-wrap:anywhere]">
             <p className="ui-eyebrow mb-2">The league office</p>
             <h1 className="text-3xl font-extrabold">{league.name}</h1>
-            <p className="text-gray-600 dark:text-gray-400">
+            <p className="mt-1 text-sm tabular-nums text-muted">
               Season {league.season} &bull; {league.maxTeams} Teams
             </p>
           </div>
@@ -424,7 +425,7 @@ export default function LeaguePage() {
           </div>
         )}
         {invite && (
-          <div className="mb-6 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-800 dark:bg-orange-900/20">
+          <div className="ui-card mb-6 border-l-4 border-l-primary p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-orange-800 dark:text-orange-200">
@@ -436,7 +437,7 @@ export default function LeaguePage() {
               </div>
               <button
                 onClick={copyInvite}
-                className="rounded-md border border-orange-600 px-3 py-2 text-sm text-orange-700 hover:bg-orange-100 dark:text-orange-300"
+                className="ui-button ui-button-secondary"
               >
                 {copyMessage || "Copy invite link"}
               </button>
@@ -446,23 +447,24 @@ export default function LeaguePage() {
 
         {onboardingSteps && (
           <section aria-labelledby="preseason-checklist" className="ui-card mb-6 p-5 sm:p-6">
-            <h2 id="preseason-checklist" className="mb-4 text-xl font-semibold">Preseason checklist</h2>
-            <ol className="space-y-3">
+            <p className="ui-eyebrow">{role === "COMMISSIONER" ? "Commissioner setup" : "Manager setup"}</p>
+            <h2 id="preseason-checklist" className="mb-3 text-xl font-semibold">Preseason checklist</h2>
+            <ol className="divide-y divide-line border-t">
               {onboardingSteps.map(({ label, complete, description, action }) => (
-                <li key={label} className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                <li key={label} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="min-w-0 flex-[1_1_14rem]">
                     <span className="font-medium">{label}</span>
-                    <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">
+                    <span className="ui-badge ml-2" data-tone={complete ? "final" : "scheduled"}>
                       {complete ? "Complete" : "To do"}
                     </span>
                     {description && <p className="text-sm text-gray-600 dark:text-gray-400">{description}</p>}
                   </div>
                   {action && (action.href ? (
-                    <Link href={action.href} className="text-sm font-medium text-orange-700 underline dark:text-orange-300">
+                  <Link href={action.href} className="ui-button ui-button-secondary">
                       {action.label}
                     </Link>
                   ) : (
-                    <button type="button" onClick={createInvite} className="text-sm font-medium text-orange-700 underline dark:text-orange-300">
+                    <button type="button" onClick={createInvite} className="ui-button ui-button-secondary">
                       {action.label}
                     </button>
                   ))}
@@ -484,7 +486,7 @@ export default function LeaguePage() {
               <button
                 onClick={() => void resetSeason()}
                 disabled={resettingSeason}
-                className="rounded-md bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+                className="ui-button ui-button-primary"
               >
                 {resettingSeason ? "Starting..." : "Start next season"}
               </button>
@@ -504,42 +506,41 @@ export default function LeaguePage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="ui-card min-w-0 p-5 sm:p-6 lg:col-span-2">
-            <h2 className="text-xl font-semibold mb-4">League Standings</h2>
+            <h2 className="mb-3 text-xl font-semibold">League Standings</h2>
             {schedule?.standingsStatus === "NOT_STARTED" && <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">Rankings begin after the first completed matchup.</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b dark:border-gray-700">
-                    <th className="text-left py-3 px-2">Rank</th>
-                    <th className="text-left py-3 px-2">Team</th>
-                    <th className="text-left py-3 px-2">Owner</th>
-                    <th className="text-center py-3 px-2">W</th>
-                    <th className="text-center py-3 px-2">L</th>
-                    <th className="text-center py-3 px-2">T</th>
-                    <th className="text-right py-3 px-2">PF</th>
-                    <th className="text-right py-3 px-2">PA</th>
-                    <th className="text-right py-3 px-2">Roster</th>
+            <div>
+              <table role="table" className="block w-full table-fixed text-sm md:table [&_td]:[overflow-wrap:anywhere] [&_th]:px-1 [&_td]:px-1 max-md:[&_td]:border-0">
+                <thead role="rowgroup" className="max-md:sr-only">
+                  <tr role="row" className="border-b">
+                    <th role="columnheader" scope="col" className="w-[11%] py-3 text-left">Rank</th>
+                    <th role="columnheader" scope="col" className="w-1/4 py-3 text-left">Team</th>
+                    <th role="columnheader" scope="col" className="py-3 text-left">Owner</th>
+                    <th role="columnheader" scope="col" className="w-[6%] py-3 text-center">W</th>
+                    <th role="columnheader" scope="col" className="w-[6%] py-3 text-center">L</th>
+                    <th role="columnheader" scope="col" className="w-[6%] py-3 text-center">T</th>
+                    <th role="columnheader" scope="col" className="w-[10%] py-3 text-right">PF</th>
+                    <th role="columnheader" scope="col" className="w-[10%] py-3 text-right">PA</th>
+                    <th role="columnheader" scope="col" className="w-[13%] py-3 text-right">Roster</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup" className="max-md:block max-md:border-t">
                   {standings.map((team) => {
                     const playoffCutLine = hasPlayoffCutLine && team.rank === playoffTeams;
                     return (
                     <tr
                       key={team.teamId}
-                      className={`border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 ${
+                      role="row"
+                      className={`border-b max-md:grid max-md:grid-cols-10 max-md:gap-y-1 max-md:px-1 max-md:py-2 ${
                         team.user.id === userId
                           ? "bg-orange-50 dark:bg-orange-900/20"
                           : ""
                       } ${playoffCutLine ? "border-b-2 border-orange-400 dark:border-orange-600" : ""}`}
                     >
-                      <td className="py-3 px-2 font-medium">{team.rank ?? "—"}</td>
-                      <td className="py-3 px-2 font-medium">
+                      <td role="cell" className="font-medium max-md:row-start-1 md:py-3">{team.rank ?? "—"}</td>
+                      <td role="cell" className="font-medium max-md:col-span-7 max-md:row-start-1 md:py-3">
                         {team.name}
                         {team.playoffSpot && (
-                          <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">
-                            {PLAYOFF_SPOT_LABELS[team.playoffSpot]}
-                          </span>
+                          <div className="mt-1"><PlayoffSpotBadge spot={team.playoffSpot} /></div>
                         )}
                         {team.user.id === userId && (
                           <span className="ml-2 text-xs text-orange-600">
@@ -547,25 +548,30 @@ export default function LeaguePage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-2 text-gray-600 dark:text-gray-400">
+                      <td role="cell" className="text-muted max-md:col-span-7 max-md:col-start-2 max-md:row-start-2 max-md:text-xs md:py-3">
                         {team.user.name || team.user.email}
                       </td>
-                      <td className="py-3 px-2 text-center text-green-600 dark:text-green-400 font-medium">
+                      <td role="cell" className="text-center font-medium text-turf max-md:col-span-2 max-md:row-start-3 md:py-3">
+                        <span aria-hidden="true" className="ui-eyebrow block md:hidden">W</span>
                         {team.wins}
                       </td>
-                      <td className="py-3 px-2 text-center text-red-600 dark:text-red-400 font-medium">
+                      <td role="cell" className="text-center font-medium text-crimson max-md:col-span-2 max-md:row-start-3 md:py-3">
+                        <span aria-hidden="true" className="ui-eyebrow block md:hidden">L</span>
                         {team.losses}
                       </td>
-                      <td className="py-3 px-2 text-center text-gray-500">
+                      <td role="cell" className="text-center text-muted max-md:col-span-2 max-md:row-start-3 md:py-3">
+                        <span aria-hidden="true" className="ui-eyebrow block md:hidden">T</span>
                         {team.ties}
                       </td>
-                      <td className="py-3 px-2 text-right">
+                      <td role="cell" className="max-md:col-span-2 max-md:row-start-3 max-md:text-center md:py-3 md:text-right">
+                        <span aria-hidden="true" className="ui-eyebrow block md:hidden">PF</span>
                         {parseFloat(String(team.pointsFor)).toFixed(1)}
                       </td>
-                      <td className="py-3 px-2 text-right text-gray-500">
+                      <td role="cell" className="text-muted max-md:col-span-2 max-md:row-start-3 max-md:text-center md:py-3 md:text-right">
+                        <span aria-hidden="true" className="ui-eyebrow block md:hidden">PA</span>
                         {parseFloat(String(team.pointsAgainst)).toFixed(1)}
                       </td>
-                      <td className="py-3 px-2 text-right">
+                      <td role="cell" className="text-right max-md:col-span-2 max-md:col-start-9 max-md:row-span-2 max-md:row-start-1 md:py-3">
                         <Link
                           href={`/leagues/${league.id}/teams/${team.teamId}`}
                           className="text-orange-600 hover:text-orange-500"
@@ -579,10 +585,11 @@ export default function LeaguePage() {
                 </tbody>
               </table>
             </div>
+            <Link href={`/leagues/${league.id}/standings`} className="ui-button ui-button-secondary mt-3">Full standings</Link>
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+            <div className="ui-card min-w-0 p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-xl font-semibold">Schedule</h2>
                 {role === "COMMISSIONER" && (
@@ -677,7 +684,7 @@ export default function LeaguePage() {
               )}
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+            <div className="ui-card min-w-0 p-4 sm:p-6">
               <h2 className="text-xl font-semibold mb-4">League Info</h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
@@ -705,7 +712,7 @@ export default function LeaguePage() {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+            <div className="ui-card min-w-0 p-4 sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-xl font-semibold">Recent Activity</h2>
                 <Link
@@ -743,16 +750,16 @@ export default function LeaguePage() {
               )}
             </div>
 
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+            <div className="ui-card min-w-0 p-4 sm:p-6">
               <h2 className="text-xl font-semibold mb-4">Members</h2>
               <ul className="space-y-2">
                 {league.memberships.map((membership) => (
                   <li
                     key={membership.id}
-                    className="flex justify-between items-center text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 text-sm [overflow-wrap:anywhere]"
                   >
                     <span>{membership.user.name || membership.user.email}</span>
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                    <span className="ui-badge" data-tone={membership.role === "COMMISSIONER" ? "provisional" : "scheduled"}>
                       {membership.role}
                     </span>
                   </li>
@@ -774,7 +781,7 @@ export default function LeaguePage() {
               <button
                 onClick={generatePlayoffs}
                 disabled={generatingPlayoffs || schedule?.standingsStatus !== "FINAL"}
-                className="rounded-md bg-orange-600 px-3 py-2 text-sm text-white hover:bg-orange-700 disabled:opacity-50"
+                className="ui-button ui-button-primary"
               >
                 {generatingPlayoffs ? "Generating..." : "Generate bracket"}
               </button>
@@ -806,7 +813,7 @@ export default function LeaguePage() {
                 <button
                   onClick={generatePlayoffs}
                   disabled={generatingPlayoffs}
-                  className="rounded-md border border-orange-600 px-3 py-1 text-sm text-orange-600 hover:bg-orange-50 disabled:opacity-50 dark:hover:bg-gray-700"
+                  className="ui-button ui-button-secondary"
                 >
                   {generatingPlayoffs ? "Generating..." : "Regenerate bracket"}
                 </button>

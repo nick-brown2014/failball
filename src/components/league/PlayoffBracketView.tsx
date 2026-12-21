@@ -63,68 +63,76 @@ export default function PlayoffBracketView({
   const consolationRounds = bracket.rounds.filter(
     (round) => round.bracket === "CONSOLATION",
   );
+  const playoffRounds = bracket.rounds.filter(
+    (round) => round.bracket !== "CONSOLATION",
+  );
   const consolationBaseWeek = consolationRounds[0]?.week ?? 0;
   const consolationIndex = new Map<PlayoffBracketRound, number>(
     consolationRounds.map((round, index) => [round, index + 1]),
   );
 
   return (
-    <div>
+    <div className="min-w-0">
       {settings && (
-        <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mb-4 text-sm text-muted">
           {formatSubtitle(settings)}
         </p>
       )}
-      <div className="overflow-x-auto pb-2">
-        <div className="flex min-w-max gap-4">
-          {bracket.rounds.map((round) => (
+      <div className="space-y-4">
+        {[playoffRounds, consolationRounds].filter((rounds) => rounds.length > 0).map((rounds) => (
+          <div
+            key={rounds[0].bracket}
+            className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))]"
+          >
+          {rounds.map((round) => (
             <div
               key={`${round.bracket}-${round.playoffRound}-${round.week}`}
-              className="w-56 shrink-0"
+              className="min-w-0 rounded-lg border bg-subtle/45 p-2.5"
             >
-              <h3 className="mb-2 text-sm font-semibold">
+              <h3 className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1 text-sm font-bold">
                 {round.bracket === "CONSOLATION"
                   ? consolationRounds.length > 1
                     ? `Consolation \u00b7 Round ${consolationIndex.get(round) ?? round.week - consolationBaseWeek + 1}`
                     : "Consolation"
                   : roundLabel(round)}
-                <span className="ml-1 font-normal text-gray-500">
+                {" "}
+                <span className="text-xs font-medium tabular-nums text-muted">
                   {weekLabel(round)}
                 </span>
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {round.games.map((game) => {
                   const teamRow = (team: PlayoffTeamRef, score: number | null) => (
                     <div
                       key={team.id}
                       className={`flex items-center justify-between gap-2 ${
                         game.winnerId === team.id
-                          ? "font-bold text-orange-700 dark:text-orange-300"
+                          ? "font-bold text-turf"
                           : ""
                       }`}
                     >
-                      <span className="min-w-0 truncate">
-                        <span className="mr-1 text-xs text-gray-500">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        <span className="mr-1 text-xs tabular-nums text-muted">
                           ({team.seed ?? "\u2014"})
                         </span>
                         {team.name}
                       </span>
-                      <span>{score == null ? "\u2014" : score.toFixed(1)}</span>
+                      <span className="shrink-0 tabular-nums">{score == null ? "\u2014" : score.toFixed(1)}</span>
                     </div>
                   );
                   return (
                     <Link
                       key={game.id}
                       href={`/leagues/${leagueId}/matchups/${game.id}`}
-                      className={`block rounded border p-3 text-sm hover:border-orange-500 ${
+                      className={`block rounded-md border bg-surface px-2.5 py-2 text-sm hover:border-link ${
                         game.playoffRound === "CHAMPIONSHIP" && game.winnerId
-                          ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
-                          : "border-gray-200 dark:border-gray-700"
+                          ? "border-turf"
+                          : "border-line"
                       }`}
                     >
                       {teamRow(game.awayTeam, game.awayScore)}
                       {teamRow(game.homeTeam, game.homeScore)}
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="ui-badge mt-2" data-tone={game.isComplete ? "final" : game.homeScore != null || game.awayScore != null ? "provisional" : "scheduled"}>
                         {game.isComplete
                           ? game.weeks.length > 1
                             ? "Final (aggregate)"
@@ -139,22 +147,23 @@ export default function PlayoffBracketView({
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        ))}
       </div>
       {(bracket.champion || bracket.thirdPlaceWinner || bracket.consolationWinner) && (
-        <div className="mt-4 flex flex-wrap gap-4 border-t pt-4 text-sm dark:border-gray-700">
+        <div className="mt-4 flex flex-wrap gap-3 border-t pt-4 text-sm [overflow-wrap:anywhere]">
           {bracket.champion && (
-            <p className="font-semibold text-orange-700 dark:text-orange-300">
+            <p className="ui-badge" data-tone="final">
               Champion: {bracket.champion.name}
             </p>
           )}
           {bracket.thirdPlaceWinner && (
-            <p className="text-gray-600 dark:text-gray-300">
+            <p className="text-muted">
               Third place: {bracket.thirdPlaceWinner.name}
             </p>
           )}
           {bracket.consolationWinner && (
-            <p className="text-gray-600 dark:text-gray-300">
+            <p className="text-muted">
               Consolation winner: {bracket.consolationWinner.name}
             </p>
           )}

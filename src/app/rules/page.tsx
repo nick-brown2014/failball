@@ -4,12 +4,13 @@ export default function Rules() {
   return (
     <div className="font-sans min-h-screen w-full max-w-screen">
       <Navigation />
-      <main className="container mx-auto px-4 py-8 flex justify-center">
-        <div className=" flex flex-col max-w-[1000px] mb-32">
-          <h2 className="text-2xl lg:text-4xl font-bold mb-2">
+      <main className="mx-auto max-w-4xl px-4 py-5 sm:py-8">
+        <div className="ui-card flex min-w-0 flex-col border-l-4 border-l-primary p-4 sm:p-8">
+          <p className="ui-eyebrow mb-1">The rulebook / Default scoring</p>
+          <h2 className="mb-2 text-3xl font-extrabold sm:text-4xl">
             Rules and Scoring
           </h2>
-          <p className='mt-8'>These are the default scoring rules for Failball. All values can be edited within League Settings. If you think we are forgetting something that we should be scoring, <a href='/contact'>let us know!</a></p>
+          <p className="mt-3">These are the default scoring rules for Failball. All values can be edited within League Settings. If you think we are forgetting something that we should be scoring, <a className="font-semibold text-link underline" href='/contact'>let us know!</a></p>
           <p className='mt-4'>
             A couple of things that will look different to long time Fantasy Football players, Kickers and Special teams are drafted as one position.
             That means you draft the entire unit including the kicker, the punter, the punt coverage team and the field goal block unit.
@@ -19,7 +20,7 @@ export default function Rules() {
             It also allows for us to score some fun and rare plays like onsides kicks or fake kicks.
           </p>
           
-          <div className='hidden w-full gap-2 mt-8 md:flex items-center'>
+          <div className="mt-6 hidden w-full flex-wrap items-center gap-2 text-link [&_a]:underline md:flex">
             <p className='text-sm'>Jump to:</p>
             <a href='#qb' className='text-sm'>Quarterbacks</a>
             <p>-</p>
@@ -31,7 +32,7 @@ export default function Rules() {
             <p>-</p>
             <a href='#st' className='text-sm'>Special Teams</a>
           </div>
-          <div className='flex w-full gap-2 mt-8 md:hidden items-center'>
+          <div className="mt-6 flex w-full flex-wrap items-center gap-2 text-link [&_a]:underline md:hidden">
             <p className='text-sm'>Jump to:</p>
             <a href='#qb' className='text-sm'>QBs</a>
             <p>-</p>
@@ -44,7 +45,7 @@ export default function Rules() {
             <a href='#st' className='text-sm'>ST</a>
           </div>
 
-          <div className="w-full bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8 flex flex-col mt-1 max-w-lg">
+          <div className="mt-3 flex w-full flex-col rounded-lg border bg-subtle/45 p-4 tabular-nums sm:p-6">
             <h3 id='qb' className='text-foreground text-lg font-semibold tracking-tight'>
               Quarterbacks
             </h3>

@@ -297,19 +297,20 @@ export default function LeagueSettingsPage() {
 
   return (
     <div className="font-sans min-h-screen">
-      <main className="container mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
         <Link
           href={`/leagues/${params.id}/overview`}
-          className="text-sm text-orange-600 hover:text-orange-500"
+          className="ui-button ui-button-ghost mb-2 -ml-4"
         >
           &larr; Back to League
         </Link>
-        <h1 className="text-3xl font-bold mt-2 mb-2">League Settings</h1>
-        {role !== "COMMISSIONER" && (
-          <p className="mb-6 text-sm text-gray-600 dark:text-gray-400">
-            Only the commissioner can change league settings.
+        <header className="ui-card mb-5 border-l-4 border-l-primary p-4 sm:p-6">
+          <p className="ui-eyebrow">The league office / Configuration</p>
+          <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">League Settings</h1>
+          <p className="mt-2 text-sm text-muted">
+            {role === "COMMISSIONER" ? "Manage the season format, roster rules, and scoring." : "Only the commissioner can change league settings."}
           </p>
-        )}
+        </header>
         {success && (
           <div className="mb-4 rounded border border-green-300 bg-green-50 px-4 py-3 text-green-700">
             {success}
@@ -320,14 +321,14 @@ export default function LeagueSettingsPage() {
             {error}
           </div>
         )}
-        <form onSubmit={submit} className="space-y-6">
+        <form onSubmit={submit} className="space-y-4">
           {groups.map((group) => (
             <section
               key={group.title}
-              className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6"
+              className="ui-card"
             >
-              <h2 className="text-xl font-semibold mb-4">{group.title}</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <h2 className="rounded-t-[var(--radius-card)] border-b bg-subtle/45 px-4 py-3 text-lg font-bold sm:px-6">{group.title}</h2>
+              <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
                 {group.fields.map((field) => (
                   <label key={field} className="block">
                     <span className="text-sm font-medium">
@@ -340,7 +341,7 @@ export default function LeagueSettingsPage() {
                         onChange={(event) =>
                           updateField(field, event.target.value)
                         }
-                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                        className="ui-input mt-1 disabled:bg-subtle"
                       >
                         <option value="ROLLING">Rolling</option>
                         <option value="FAAB">FAAB</option>
@@ -353,7 +354,7 @@ export default function LeagueSettingsPage() {
                         onChange={(event) =>
                           updateField(field, event.target.value)
                         }
-                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                        className="ui-input mt-1 disabled:bg-subtle"
                       >
                         <option value="true">Yes</option>
                         <option value="false">No</option>
@@ -367,7 +368,7 @@ export default function LeagueSettingsPage() {
                         onChange={(event) =>
                           updateField(field, event.target.value)
                         }
-                        className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-700"
+                        className="ui-input mt-1 tabular-nums disabled:bg-subtle"
                       />
                     )}
                     {field === "playoffTeams" && (
@@ -395,7 +396,7 @@ export default function LeagueSettingsPage() {
           {role === "COMMISSIONER" && (
             <button
               disabled={saving}
-              className="rounded-md bg-orange-600 px-6 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+              className="ui-button ui-button-primary w-full sm:w-auto"
             >
               {saving ? "Saving..." : "Save Settings"}
             </button>

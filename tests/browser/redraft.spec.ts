@@ -195,6 +195,7 @@ test("lifecycle, correction, trade visibility and personal action inbox", async 
   await expect(page.locator("header").getByText("In season", { exact: true })).toBeVisible();
   const standings = info.project.name === "390px" ? page.getByRole("list", { name: "Standings" }) : page.getByRole("table");
   await expect(standings.getByText("Projected playoff spot", { exact: true })).toHaveCount(2);
+  await expect(standings.getByText("Projected playoff spot", { exact: true }).first()).toHaveAttribute("data-tone", "provisional");
   await capture("standings-projected");
   await prisma.matchup.create({ data: {
     leagueId: "f5-league", season, week: 2, homeTeamId: "f5-home", awayTeamId: "f5-away",
@@ -202,6 +203,7 @@ test("lifecycle, correction, trade visibility and personal action inbox", async 
   } });
   await page.reload();
   await expect(standings.getByText("Clinched playoff spot", { exact: true })).toHaveCount(2);
+  await expect(standings.getByText("Clinched playoff spot", { exact: true }).first()).toHaveAttribute("data-tone", "final");
   await capture("standings-clinched");
 
   const championship = await prisma.matchup.create({ data: {
@@ -215,6 +217,11 @@ test("lifecycle, correction, trade visibility and personal action inbox", async 
   await page.reload();
   await expect(page.locator("header").getByText("Complete", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start next season" })).toBeVisible();
+  await page.goto(`${league}/history`);
+  await page.getByRole("button", { name: `Archive season ${season}` }).click();
+  const allTime = page.getByRole("heading", { name: "All-time records" }).locator("xpath=..");
+  await expect(allTime.getByRole("row").filter({ hasText: "Alpha Home Team" })).toBeVisible();
+  expect(await allTime.evaluate((section) => section.scrollWidth)).toBe(await allTime.evaluate((section) => section.clientWidth));
 });
 
 test("lineup saves before kickoff and locks after kickoff", async ({ page, request }, info) => {
@@ -303,6 +310,7 @@ test("renders a two-week playoff series and consolation on overview and standing
       await bracket.screenshot({ path: `${process.env.F5_SCREENSHOTS}/playoffs-${surface}-${info.project.name}.png` });
     }
     if (info.project.name === "390px") {
+      expect(await bracket.evaluate((section) => section.scrollWidth)).toBe(await bracket.evaluate((section) => section.clientWidth));
       await consolation.scrollIntoViewIfNeeded();
       await expect(consolation).toBeInViewport();
     }
