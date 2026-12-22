@@ -10,7 +10,6 @@ interface ValidationError {
 
 interface LeagueInput {
   name: string;
-  season?: number;
   maxTeams?: number;
   isPublic?: boolean;
   teamName: string;
@@ -18,7 +17,6 @@ interface LeagueInput {
 
 function validateLeagueInput(input: LeagueInput): ValidationError[] {
   const errors: ValidationError[] = [];
-  const currentYear = new Date().getFullYear();
 
   if (!input.name) {
     errors.push({ field: "name", message: "League name is required" });
@@ -34,12 +32,6 @@ function validateLeagueInput(input: LeagueInput): ValidationError[] {
     errors.push({ field: "teamName", message: "Team name must be between 3 and 30 characters" });
   } else if (!/^[a-zA-Z0-9\s\-_']+$/.test(input.teamName)) {
     errors.push({ field: "teamName", message: "Team name contains invalid characters" });
-  }
-
-  if (input.season !== undefined) {
-    if (input.season < currentYear - 1 || input.season > currentYear + 1) {
-      errors.push({ field: "season", message: `Season must be between ${currentYear - 1} and ${currentYear + 1}` });
-    }
   }
 
   if (input.maxTeams !== undefined) {
@@ -69,7 +61,6 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const input: LeagueInput = {
       name: body.name,
-      season: body.season,
       maxTeams: body.maxTeams,
       isPublic: body.isPublic,
       teamName: body.teamName,
@@ -100,7 +91,7 @@ export async function POST(request: NextRequest) {
     const league = await prisma.league.create({
       data: {
         name: sanitizedName,
-        season: input.season || new Date().getFullYear(),
+        season: new Date().getFullYear(),
         maxTeams: input.maxTeams || 12,
         isPublic: input.isPublic || false,
         createdById: user.id,

@@ -80,6 +80,39 @@ describe.skipIf(!localDb)("invite join against PostgreSQL", () => {
     expect((await resolveInvite(db, valid, users[winnerIndex].id)).state).toBe("ALREADY_MEMBER");
   });
 
+  it("marks the matching email invite accepted when its dedicated code is used to join", async () => {
+    const suffix = randomUUID().replaceAll("-", "");
+    const [otherCode, guestCode] = [suffix.slice(0, 8), suffix.slice(8, 16)].map((part) => part.toUpperCase());
+    const league = await db.league.create({
+      data: {
+        name: "Email invite league", season: 2997, createdById: ownerId,
+        memberships: { create: { userId: ownerId, role: "COMMISSIONER" } },
+        teams: { create: { name: "Commissioner team", userId: ownerId } },
+      },
+    });
+    const [otherInvite, guestInvite] = await Promise.all([
+      db.leagueInvite.create({ data: { leagueId: league.id, code: otherCode, createdById: ownerId, maxUses: 1 } }),
+      db.leagueInvite.create({ data: { leagueId: league.id, code: guestCode, createdById: ownerId, maxUses: 1 } }),
+    ]);
+    await Promise.all([
+      db.leagueEmailInvite.create({ data: { leagueId: league.id, email: other.email.toLowerCase(), inviteId: otherInvite.id, invitedById: ownerId } }),
+      db.leagueEmailInvite.create({ data: { leagueId: league.id, email: guest.email.toLowerCase(), inviteId: guestInvite.id, invitedById: ownerId } }),
+    ]);
+    try {
+      vi.mocked(getServerSession).mockResolvedValue({ user: other });
+      const response = await join(new NextRequest("http://localhost/api/leagues/join", {
+        method: "POST", body: JSON.stringify({ code: otherCode, teamName: "Other Team" }),
+      }));
+      expect(response.status).toBe(201);
+      const accepted = await db.leagueEmailInvite.findUniqueOrThrow({ where: { inviteId: otherInvite.id } });
+      expect(accepted.acceptedAt).not.toBeNull();
+      const stillPending = await db.leagueEmailInvite.findUniqueOrThrow({ where: { inviteId: guestInvite.id } });
+      expect(stillPending.acceptedAt).toBeNull();
+    } finally {
+      await db.league.delete({ where: { id: league.id } });
+    }
+  });
+
   it("marks the member lineup after a successful save, not when the lineup is seeded", async () => {
     const league = await db.league.create({
       data: {

@@ -1,16 +1,9 @@
-import { randomInt } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { generateInviteCode, MAX_CODE_ATTEMPTS } from "@/lib/inviteCodes";
 import prisma from "@/lib/prisma";
-
-const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const MAX_CODE_ATTEMPTS = 5;
-
-function generateCode() {
-  return Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
-}
 
 async function getCommissioner(
   leagueId: string,
@@ -80,7 +73,7 @@ export async function POST(
         const invite = await prisma.leagueInvite.create({
           data: {
             leagueId,
-            code: generateCode(),
+            code: generateInviteCode(),
             createdById: user.id,
             expiresAt,
             maxUses: body.maxUses,

@@ -258,3 +258,42 @@ export async function notifyWaiverResults(
     }
   }
 }
+
+export async function sendLeagueInviteEmail({
+  to,
+  recipientName,
+  leagueName,
+  commissionerName,
+  url,
+  reminder,
+}: {
+  to: string;
+  recipientName: string | null;
+  leagueName: string;
+  commissionerName: string | null;
+  url: string;
+  reminder: boolean;
+}): Promise<boolean> {
+  const inviter = commissionerName?.trim() || "Your commissioner";
+  const subject = reminder
+    ? `Reminder: your invite to ${leagueName} is waiting`
+    : `${inviter} invited you to ${leagueName} on Fantasy Failball`;
+  const heading = reminder
+    ? "Your invite is waiting"
+    : "You're invited to join a league";
+  const message = reminder
+    ? `Your invite to join ${leagueName} on Fantasy Failball is still waiting. Accept it to create your team.`
+    : `${inviter} invited you to join ${leagueName} on Fantasy Failball. Accept the invite to create your team.`;
+
+  return sendEmail({
+    to,
+    subject,
+    html: emailHtml({
+      recipientName,
+      heading,
+      message,
+      buttonLabel: "Join the league",
+      url,
+    }),
+  });
+}
