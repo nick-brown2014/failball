@@ -29,6 +29,7 @@ const groups = [
   {
     title: "Season Configuration",
     fields: [
+      "maxTeams",
       "regularSeasonWeeks",
       "playoffTeams",
       "playoffStartWeek",
@@ -130,6 +131,7 @@ const integerFields = new Set([
   "stSlots",
   "defSlots",
   "irSlots",
+  "maxTeams",
   "regularSeasonWeeks",
   "playoffTeams",
   "playoffStartWeek",
@@ -149,6 +151,7 @@ for (const group of groups) {
   }
 }
 Object.assign(labels, {
+  maxTeams: "Number of teams (4\u201320)",
   playoffTeams: "Playoff teams (2\u20138)",
   playoffReseed: "Reseed after each round",
   playoffConsolation: "Consolation bracket",
@@ -170,6 +173,7 @@ export default function LeagueSettingsPage() {
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [role, setRole] = useState("");
+  const [teamCount, setTeamCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -184,6 +188,7 @@ export default function LeagueSettingsPage() {
         }
 
         setRole(data.role);
+        setTeamCount(typeof data.teamCount === "number" ? data.teamCount : null);
         const values: Record<string, string> = {};
         for (const group of groups) {
           for (const field of group.fields) {
@@ -257,6 +262,7 @@ export default function LeagueSettingsPage() {
       }
 
       setSuccess("Settings saved successfully.");
+      setTeamCount(typeof data.teamCount === "number" ? data.teamCount : teamCount);
       const values: Record<string, string> = {};
       for (const group of groups) {
         for (const field of group.fields) {
@@ -370,6 +376,13 @@ export default function LeagueSettingsPage() {
                         }
                         className="ui-input mt-1 tabular-nums disabled:bg-subtle"
                       />
+                    )}
+                    {field === "maxTeams" && teamCount !== null && (
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {Number(settings[field]) < teamCount
+                          ? `Can't be lower than the ${teamCount} teams already in the league`
+                          : `${teamCount} of ${settings[field]} spots filled`}
+                      </span>
                     )}
                     {field === "playoffTeams" && (
                       <span className="block text-xs text-gray-500 dark:text-gray-400">

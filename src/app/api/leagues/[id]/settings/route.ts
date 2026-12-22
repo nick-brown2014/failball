@@ -8,7 +8,15 @@ interface ValidationError {
   message: string;
 }
 
+class LeagueTooSmallError extends Error {
+  constructor(public readonly teamCount: number) {
+    super("League needs more teams");
+    this.name = "LeagueTooSmallError";
+  }
+}
+
 const integerFields = [
+  "maxTeams",
   "rosterSize",
   "benchSize",
   "qbSlots",
@@ -31,6 +39,7 @@ const integerRanges: Record<
   (typeof integerFields)[number],
   { min: number; max: number }
 > = {
+  maxTeams: { min: 4, max: 20 },
   rosterSize: { min: 1, max: 100 },
   benchSize: { min: 0, max: 50 },
   qbSlots: { min: 0, max: 20 },
@@ -216,7 +225,10 @@ export async function GET(
       return NextResponse.json({ error: "You must be logged in to view settings", code: "UNAUTHORIZED" }, { status: 401 });
     }
     const { id } = await params;
-    const league = await prisma.league.findUnique({ where: { id }, select: { id: true } });
+    const league = await prisma.league.findUnique({
+      where: { id },
+      select: { id: true, maxTeams: true, _count: { select: { teams: true } } },
+    });
     if (!league) {
       return NextResponse.json({ error: "League not found", code: "NOT_FOUND" }, { status: 404 });
     }
@@ -237,7 +249,11 @@ export async function GET(
         { status: 404 }
       );
     }
-    return NextResponse.json({ settings, role: membership.role });
+    return NextResponse.json({
+      settings: { ...settings, maxTeams: league.maxTeams },
+      role: membership.role,
+      teamCount: league._count.teams,
+    });
   } catch (error) {
     console.error("Get league settings error:", error);
     return NextResponse.json({ error: "An error occurred while fetching settings", code: "INTERNAL_ERROR" }, { status: 500 });
@@ -254,7 +270,10 @@ export async function PATCH(
       return NextResponse.json({ error: "You must be logged in to update settings", code: "UNAUTHORIZED" }, { status: 401 });
     }
     const { id } = await params;
-    const league = await prisma.league.findUnique({ where: { id }, select: { id: true } });
+    const league = await prisma.league.findUnique({
+      where: { id },
+      select: { id: true, maxTeams: true },
+    });
     if (!league) {
       return NextResponse.json({ error: "League not found", code: "NOT_FOUND" }, { status: 404 });
     }
@@ -270,8 +289,71 @@ export async function PATCH(
     if (errors.length > 0) {
       return NextResponse.json({ error: "Validation failed", code: "VALIDATION_ERROR", details: errors }, { status: 400 });
     }
-    const settings = await prisma.leagueSettings.update({ where: { leagueId: id }, data });
-    return NextResponse.json({ settings });
+
+    const { maxTeams, ...settingsData } = data;
+    const nextMaxTeams = maxTeams === undefined ? undefined : (maxTeams as number);
+    const currentSettings = await prisma.leagueSettings.findUnique({ where: { leagueId: id } });
+
+    const effectiveMaxTeams = nextMaxTeams ?? league.maxTeams;
+    const effectivePlayoffTeams =
+      data.playoffTeams !== undefined
+        ? (data.playoffTeams as number)
+        : currentSettings?.playoffTeams;
+    if (effectivePlayoffTeams !== undefined && effectivePlayoffTeams > effectiveMaxTeams) {
+      return NextResponse.json(
+        {
+          error: "Validation failed",
+          code: "VALIDATION_ERROR",
+          details: [
+            {
+              field: nextMaxTeams !== undefined ? "maxTeams" : "playoffTeams",
+              message: `Playoff teams can't exceed the number of teams (${effectiveMaxTeams})`,
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+
+    let outcome: { settings: unknown; teamCount: number; maxTeams: number };
+    try {
+      outcome = await prisma.$transaction(async (tx) => {
+        if (nextMaxTeams !== undefined) {
+          await tx.league.update({ where: { id }, data: { maxTeams: nextMaxTeams } });
+        }
+        const teamCount = await tx.team.count({ where: { leagueId: id } });
+        if (nextMaxTeams !== undefined && teamCount > nextMaxTeams) {
+          throw new LeagueTooSmallError(teamCount);
+        }
+        const settings =
+          Object.keys(settingsData).length > 0
+            ? await tx.leagueSettings.update({ where: { leagueId: id }, data: settingsData })
+            : currentSettings;
+        return { settings, teamCount, maxTeams: effectiveMaxTeams };
+      });
+    } catch (error) {
+      if (error instanceof LeagueTooSmallError) {
+        return NextResponse.json(
+          {
+            error: "Validation failed",
+            code: "VALIDATION_ERROR",
+            details: [
+              {
+                field: "maxTeams",
+                message: `${error.teamCount} teams have already joined, so the league needs at least ${error.teamCount} spots`,
+              },
+            ],
+          },
+          { status: 400 }
+        );
+      }
+      throw error;
+    }
+
+    return NextResponse.json({
+      settings: { ...(outcome.settings as Record<string, unknown>), maxTeams: outcome.maxTeams },
+      teamCount: outcome.teamCount,
+    });
   } catch (error) {
     console.error("Update league settings error:", error);
     return NextResponse.json({ error: "An error occurred while updating settings", code: "INTERNAL_ERROR" }, { status: 500 });
