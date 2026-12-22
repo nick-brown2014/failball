@@ -49,6 +49,17 @@ describe.skipIf(!TEST_DATABASE_URL)("playoffs + finalize smoke test", () => {
         data: { name: `Playoff Team ${index}`, userId: user.id, leagueId },
       });
     }
+    await prisma.game.createMany({
+      data: [1, 2].map((week) => ({
+        externalGameId: `PLAYOFF-${SEASON}-W${week}`,
+        season: SEASON,
+        week,
+        homeTeam: "KC",
+        awayTeam: "BUF",
+        kickoff: new Date(),
+        status: "SCHEDULED",
+      })),
+    });
     await generateSchedule({ leagueId });
   });
 
@@ -62,16 +73,9 @@ describe.skipIf(!TEST_DATABASE_URL)("playoffs + finalize smoke test", () => {
 
   it("generates the bracket after the final regular-season week and advances it", async () => {
     for (const week of [1, 2]) {
-      await prisma.game.create({
-        data: {
-          externalGameId: `PLAYOFF-${SEASON}-W${week}`,
-          season: SEASON,
-          week,
-          homeTeam: "KC",
-          awayTeam: "BUF",
-          kickoff: new Date(),
-          status: "FINAL",
-        },
+      await prisma.game.update({
+        where: { externalGameId: `PLAYOFF-${SEASON}-W${week}` },
+        data: { status: "FINAL" },
       });
       const result = await finalizeWeek({ season: SEASON, week, leagueIds: [leagueId] });
       expect(result.finalized).toBe(true);
