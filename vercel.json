@@ -1,13 +1,50 @@
 {
-  "crons": [
-    { "path": "/api/sync/schedule", "schedule": "0 9 * * *" },
-    { "path": "/api/sync/players", "schedule": "30 9 * * *" },
-    { "path": "/api/sync/live", "schedule": "* * * * *" },
-    { "path": "/api/sync/drafts", "schedule": "* * * * *" },
-    { "path": "/api/sync/trades", "schedule": "*/15 * * * *" },
-    { "path": "/api/sync/charting", "schedule": "0 8 * * 2" },
-    { "path": "/api/sync/finalize", "schedule": "0 10 * * *" },
-    { "path": "/api/sync/waivers", "schedule": "0 11 * * *" },
-    { "path": "/api/sync/season-rollover", "schedule": "0 12 * * *" }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "sync-schedule": {
+      "schedule": "0 9 * * *",
+      "path": "/api/sync/schedule",
+      "requestMethod": "GET"
+    },
+    "sync-players": {
+      "schedule": "30 9 * * *",
+      "path": "/api/sync/players",
+      "requestMethod": "GET"
+    },
+    "sync-live": {
+      "schedule": "* * * * *",
+      "path": "/api/sync/live",
+      "requestMethod": "GET"
+    },
+    "sync-drafts": {
+      "schedule": "* * * * *",
+      "path": "/api/sync/drafts",
+      "requestMethod": "GET"
+    },
+    "sync-trades": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/sync/trades",
+      "requestMethod": "GET"
+    },
+    "sync-charting": {
+      "schedule": "0 8 * * 2",
+      "path": "/api/sync/charting",
+      "requestMethod": "GET"
+    },
+    "sync-finalize": {
+      "schedule": "0 10 * * *",
+      "path": "/api/sync/finalize",
+      "requestMethod": "GET"
+    },
+    "sync-waivers": {
+      "schedule": "0 11 * * *",
+      "path": "/api/sync/waivers",
+      "requestMethod": "GET"
+    },
+    "sync-season-rollover": {
+      "schedule": "0 12 * * *",
+      "path": "/api/sync/season-rollover",
+      "requestMethod": "GET"
+    }
+  }
 }

@@ -72,9 +72,11 @@ Scheduled handlers live under `src/app/api/sync/`:
 - `finalize` completes eligible weeks and rebuilds records.
 - `waivers` processes eligible league claims.
 
-All sync handlers require `CRON_SECRET`; Vercel Cron authenticates with
-`Authorization: Bearer <secret>`, and local/manual calls may use
-`x-cron-secret`. Production schedules are defined in `vercel.json`.
+All sync handlers require `CRON_SECRET`; Vercel Schedules call each path with
+`GET` (`requestMethod: "GET"`) and `Authorization: Bearer <secret>`, and
+local/manual calls may use `x-cron-secret`. Production schedules are defined
+under `schedules` in `vercel.json`; do not reintroduce a `crons` block, or jobs
+will run twice.
 
 Live score changes are published by `src/lib/realtime/events.ts` and served by
 the authenticated `/api/live/stream` Server-Sent Events route. Client code uses
