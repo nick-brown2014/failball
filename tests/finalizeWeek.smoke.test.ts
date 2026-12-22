@@ -60,6 +60,17 @@ describe.skipIf(!TEST_DATABASE_URL)("schedule + finalize smoke test", () => {
       );
     }
     teamIds = teams.map((team) => team.id);
+    await prisma.game.createMany({
+      data: Array.from({ length: 6 }, (_, index) => ({
+        externalGameId: `SCHED-${SEASON}-W${index + 1}`,
+        season: SEASON,
+        week: index + 1,
+        homeTeam: "KC",
+        awayTeam: "BUF",
+        kickoff: new Date(),
+        status: "SCHEDULED",
+      })),
+    });
   });
 
   afterAll(async () => {
@@ -72,7 +83,7 @@ describe.skipIf(!TEST_DATABASE_URL)("schedule + finalize smoke test", () => {
 
   it("generates a full regular season and replaces it on regeneration", async () => {
     const first = await generateSchedule({ leagueId });
-    expect(first).toEqual({ season: SEASON, weeks: 6, matchups: 12 });
+    expect(first).toEqual({ season: SEASON, startWeek: 1, weeks: 6, matchups: 12 });
 
     const second = await generateSchedule({ leagueId });
     expect(second.matchups).toBe(12);
@@ -80,16 +91,9 @@ describe.skipIf(!TEST_DATABASE_URL)("schedule + finalize smoke test", () => {
   });
 
   it("refuses to finalize a week whose games are not all final", async () => {
-    await prisma.game.create({
-      data: {
-        externalGameId: `SCHED-${SEASON}-W1`,
-        season: SEASON,
-        week: 1,
-        homeTeam: "KC",
-        awayTeam: "BUF",
-        kickoff: new Date(),
-        status: "IN_PROGRESS",
-      },
+    await prisma.game.update({
+      where: { externalGameId: `SCHED-${SEASON}-W1` },
+      data: { status: "IN_PROGRESS" },
     });
 
     const result = await finalizeWeek({ season: SEASON, week: 1, leagueIds: [leagueId] });

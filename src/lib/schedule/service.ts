@@ -31,7 +31,7 @@ export interface ScheduleWeek {
 export type ScheduleBlocker =
   | "NO_TEAMS"
   | "DRAFT_INCOMPLETE"
-  | "SEASON_STARTED"
+  | "SEASON_OVER"
   | "WEEK_COMPLETE";
 
 export class ScheduleError extends Error {
@@ -91,7 +91,7 @@ export async function getSchedule(options: {
 export async function generateSchedule(options: {
   leagueId: string;
   seed?: number;
-}): Promise<{ season: number; weeks: number; matchups: number }> {
+}): Promise<{ season: number; startWeek: number; weeks: number; matchups: number }> {
   const { leagueId } = options;
 
   const league = await prisma.league.findUnique({
@@ -138,17 +138,28 @@ export async function generateSchedule(options: {
     );
   }
 
-  const startedGames = await prisma.game.count({
-    where: { season, week: 1, status: { not: GameStatus.SCHEDULED } },
-  });
-  if (startedGames > 0) {
+  const [{ _min: { week: startWeek } }, { _max: { week: lastNflWeek } }] =
+    await Promise.all([
+      prisma.game.aggregate({
+        where: { season, status: GameStatus.SCHEDULED },
+        _min: { week: true },
+      }),
+      prisma.game.aggregate({
+        where: { season },
+        _max: { week: true },
+      }),
+    ]);
+  if (startWeek === null || lastNflWeek === null) {
     throw new ScheduleError(
-      "The schedule cannot be regenerated after week 1 has started",
-      "SEASON_STARTED",
+      "No upcoming NFL weeks remain in this season",
+      "SEASON_OVER",
     );
   }
 
-  const weeks = league.settings?.regularSeasonWeeks ?? 14;
+  const weeks = Math.min(
+    league.settings?.regularSeasonWeeks ?? 14,
+    lastNflWeek - startWeek + 1,
+  );
   const seed = options.seed ?? hashSeed(`${leagueId}:${season}`);
   const divisions: DivisionMap = Object.fromEntries(
     league.teams.map((team) => [team.id, team.divisionId]),
@@ -173,14 +184,14 @@ export async function generateSchedule(options: {
       data: scheduled.map((matchup) => ({
         leagueId,
         season,
-        week: matchup.week,
+        week: matchup.week + startWeek - 1,
         homeTeamId: matchup.homeTeamId,
         awayTeamId: matchup.awayTeamId,
       })),
     });
   });
 
-  return { season, weeks, matchups: scheduled.length };
+  return { season, startWeek, weeks, matchups: scheduled.length };
 }
 
 function hashSeed(value: string): number {

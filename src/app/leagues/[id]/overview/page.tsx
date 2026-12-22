@@ -212,7 +212,7 @@ export default function LeaguePage() {
         setScheduleError(data.error || "Unable to generate the schedule");
         return;
       }
-      setSelectedWeek(1);
+      setSelectedWeek(data.startWeek);
       await loadSchedule();
     } catch {
       setScheduleError("Unable to generate the schedule");
