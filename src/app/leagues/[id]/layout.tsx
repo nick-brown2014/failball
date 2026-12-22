@@ -2,6 +2,7 @@
 
 import { useParams, usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import CommissionerInviteBanner from "@/components/league/CommissionerInviteBanner";
 import LeagueHeader from "@/components/league/LeagueHeader";
 import {
   LeagueNavProvider,
@@ -88,6 +89,9 @@ export default function LeagueLayout({ children }: { children: React.ReactNode }
   return (
     <LeagueNavProvider value={value}>
       {payload && <LeagueHeader />}
+      {payload?.role === "COMMISSIONER" && (
+        <CommissionerInviteBanner key={id} leagueId={id} />
+      )}
       {children}
     </LeagueNavProvider>
   );

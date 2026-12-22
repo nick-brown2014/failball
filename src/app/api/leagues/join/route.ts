@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User not found", code: "USER_NOT_FOUND" }, { status: 404 });
     }
 
+    const joinerEmail = session.user.email.toLowerCase();
     try {
       const result = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`;
@@ -63,6 +64,14 @@ export async function POST(request: NextRequest) {
         await tx.leagueMembership.create({ data: { userId: user.id, leagueId, role: "MEMBER" } });
         const team = await tx.team.create({ data: { name: teamName, userId: user.id, leagueId } });
         await tx.leagueInvite.update({ where: { id: invite.inviteId }, data: { usedCount: { increment: 1 } } });
+        await tx.leagueEmailInvite.updateMany({
+          where: {
+            leagueId,
+            acceptedAt: null,
+            OR: [{ inviteId: invite.inviteId }, { email: joinerEmail }],
+          },
+          data: { acceptedAt: new Date() },
+        });
         return { state: "JOINED", league: invite.league, team } as const;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 

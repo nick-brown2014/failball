@@ -15,7 +15,6 @@ export default function CreateLeaguePage() {
   const [form, setForm] = useState({
     name: "",
     teamName: "",
-    season: "",
     maxTeams: "12",
     isPublic: false,
   });
@@ -34,7 +33,6 @@ export default function CreateLeaguePage() {
 
     const body = {
       ...form,
-      season: form.season ? Number(form.season) : undefined,
       maxTeams: Number(form.maxTeams),
     };
 
@@ -105,22 +103,6 @@ export default function CreateLeaguePage() {
               </label>
             ))}
             <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className="font-medium">Season</span>
-                <input
-                  type="number"
-                  value={form.season}
-                  onChange={(event) =>
-                    setForm({ ...form, season: event.target.value })
-                  }
-                  className="ui-input mt-1"
-                />
-                {fieldError("season") && (
-                  <span className="text-sm text-red-600">
-                    {fieldError("season")}
-                  </span>
-                )}
-              </label>
               <label className="block">
                 <span className="font-medium">Max teams</span>
                 <input
