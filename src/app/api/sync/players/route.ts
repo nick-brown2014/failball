@@ -71,7 +71,7 @@ async function handle(request: NextRequest) {
         await tx.player.upsert({
           where: { externalPlayerId: player.externalPlayerId },
           create: { externalPlayerId: player.externalPlayerId, ...data },
-          update: data,
+          update: { ...data, sportsDataId: player.sportsDataId ?? undefined },
         });
         if (existing?.gsisId && existing.gsisId !== gsisId) {
           gsisOwners.delete(existing.gsisId);
