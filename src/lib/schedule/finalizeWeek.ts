@@ -54,6 +54,11 @@ export async function isWeekFinalizable(options: {
     return { ok: false, reason: `${unfinished} game(s) not final yet` };
   }
 
+  const statRows = await prisma.playerWeekStats.count({ where: { season, week } });
+  if (statRows === 0) {
+    return { ok: false, reason: "no player stats imported for this week yet" };
+  }
+
   if (requireFinalStats) {
     const pending = await prisma.playerWeekStats.count({
       where: { season, week, isFinal: false },
