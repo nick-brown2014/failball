@@ -60,11 +60,17 @@ describe.skipIf(!TEST_DATABASE_URL)("playoffs + finalize smoke test", () => {
         status: "SCHEDULED",
       })),
     });
+    await prisma.playerWeekStats.createMany({
+      data: [1, 2, 15, 16].map((week) => ({
+        season: SEASON, week, externalPlayerId: "playoff-fixture",
+      })),
+    });
     await generateSchedule({ leagueId });
   });
 
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.playerWeekStats.deleteMany({ where: { season: SEASON } });
     await prisma.game.deleteMany({ where: { season: SEASON } });
     await prisma.league.deleteMany({ where: { id: leagueId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
