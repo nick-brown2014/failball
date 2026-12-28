@@ -75,6 +75,7 @@ describe.skipIf(!TEST_DATABASE_URL)("schedule + finalize smoke test", () => {
 
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.playerWeekStats.deleteMany({ where: { season: SEASON } });
     await prisma.game.deleteMany({ where: { season: SEASON } });
     await prisma.league.deleteMany({ where: { id: leagueId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -114,8 +115,10 @@ describe.skipIf(!TEST_DATABASE_URL)("schedule + finalize smoke test", () => {
       where: { leagueId, season: SEASON, week: 1 },
     });
     expect(week1).toHaveLength(2);
-    // No PlayerWeekStats exist, so recomputeWeekScores would zero these out;
-    // set one winner and one tie by hand after finalization instead.
+    await prisma.playerWeekStats.create({
+      data: { season: SEASON, week: 1, externalPlayerId: "schedule-fixture" },
+    });
+    // Set one winner and one tie by hand after finalization.
     const result = await finalizeWeek({
       season: SEASON,
       week: 1,
